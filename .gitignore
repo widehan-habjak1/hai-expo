@@ -9,3 +9,5 @@ __pycache__/
 .venv/
 .vercel/
 *.tsbuildinfo
+.vercel
+.env*
