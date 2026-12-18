@@ -1,0 +1,21 @@
+/* Expo-only additions on top of the HAI v2 styles (Korean typography, memory panel, markdown tables). */
+.hai-v2 { --font-ui: 'Geist', 'Noto Sans KR', system-ui, sans-serif; word-break: keep-all; }
+.ov-example { text-align: left; font: 400 12px/1.45 var(--font-ui) !important; letter-spacing: 0 !important; color: var(--text-secondary) !important; }
+.ov-memory { flex: none; gap: 10px; animation: hai-rise .8s var(--ease-out) .25s both; }
+.ov-memory-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 168px; }
+.ov-memory-list li { position: relative; padding: 8px 10px 8px 24px; border: 1px solid var(--border); border-radius: 10px; background: #f6c66b0a; font: 400 12.5px/1.4 var(--font-ui); color: var(--text-primary); animation: hai-slide .45s var(--ease-out) calc(var(--i) * 60ms) both; }
+.ov-memory-list li::before { content: ''; position: absolute; left: 10px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-amber); box-shadow: 0 0 8px var(--status-amber); }
+.ov-error-line { margin: 0; padding: 8px 14px; border: 1px solid #ff6b7359; border-radius: 10px; background: #ff6b7314; color: var(--status-red); font-size: 13px; }
+.ans-markdown { padding: 8px 26px 28px !important; font: 400 15px/1.75 var(--font-ui); }
+.ans-markdown h1, .ans-markdown h2, .ans-markdown h3 { margin: 22px 0 8px; font: 600 17px/1.4 var(--font-ui); color: var(--text-primary); }
+.ans-markdown p, .ans-markdown ul, .ans-markdown ol { margin: 10px 0; }
+.ans-markdown strong { color: var(--text-primary); font-weight: 600; }
+.ans-markdown table { width: 100%; margin: 14px 0; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 13.5px; }
+.ans-markdown th { padding: 10px 12px; background: color-mix(in srgb, var(--ans-accent) 12%, var(--surface)); text-align: left; font: 500 11px/1.3 var(--font-mono); letter-spacing: .5px; color: var(--ans-accent); }
+.ans-markdown td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: top; color: var(--text-secondary); }
+.ans-markdown tr:hover td { background: #ffffff05; }
+.ans-markdown code { padding: 1px 5px; border-radius: 5px; background: #ffffff0f; font: 400 13px var(--font-mono); }
+.ans-markdown pre { padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: #050910; overflow-x: auto; }
+.ans-markdown pre code { padding: 0; background: none; }
+.ans-markdown a { color: var(--ans-accent); }
+.ag-run-task { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }

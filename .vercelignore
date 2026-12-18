@@ -1,0 +1,6 @@
+data
+native
+scripts
+frontend/node_modules
+frontend/dist
+.env

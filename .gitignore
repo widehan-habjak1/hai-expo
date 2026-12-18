@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+.venv/
+.vercel/
+*.tsbuildinfo

@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Glyph">
+<g id="Body">
+<circle cx="40" cy="40" r="40" fill="#0D1624" fill-opacity="0.9"/>
+<circle cx="40" cy="40" r="39.5" stroke="#5CE0AE" stroke-opacity="0.3"/>
+</g>
+<g id="Form">
+<path id="Vector" d="M40 10L66 25V55L40 70L14 55V25L40 10Z" stroke-width="1.5" stroke="#5CE0AE"/>
+<path id="Vector_2" d="M40 22L57 52H23L40 22Z" stroke="#5CE0AE" stroke-opacity="0.6"/>
+<path id="Vector_3" d="M40 40V10M40 40L66 25M40 40L66 55M40 40V70M40 40L14 55M40 40L14 25" stroke="#5CE0AE" stroke-opacity="0.25"/>
+<path id="Vector_4" d="M40 44C42.2091 44 44 42.2091 44 40C44 37.7909 42.2091 36 40 36C37.7909 36 36 37.7909 36 40C36 42.2091 37.7909 44 40 44Z" fill="#5CE0AE"/>
+</g>
+</g>
+</svg>
