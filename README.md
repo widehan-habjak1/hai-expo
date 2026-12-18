@@ -27,3 +27,7 @@ bash scripts/start.sh
 ## 설정
 
 `.env` (깃에 올리지 않음): `OPENAI_API_KEY`, `OPENAI_MODEL`(기본 gpt-4.1-mini), 선택 `OPENAI_BASE_URL`.
+
+## 배포
+
+https://hai-expo.vercel.app — `main` 브랜치에 push 하면 Vercel 이 자동으로 다시 배포합니다. 환경 변수(OPENAI_API_KEY, OPENAI_MODEL)는 Vercel 프로젝트 설정에 있습니다.
