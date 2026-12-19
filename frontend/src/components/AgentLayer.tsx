@@ -29,7 +29,8 @@ function usePresence(agents: Agent[]) {
 
 const progress: Record<Visual, number> = { idle: 0, thinking: 18, working: 62, completed: 100, error: 100 };
 
-export default function AgentLayer({ agents, busy }: { agents: Agent[]; busy: boolean }) {
+/** browsing: agents whose own in-page browser (AgentBrowser) is showing; their cursor works inside it instead. */
+export default function AgentLayer({ agents, busy, browsing = [] }: { agents: Agent[]; busy: boolean; browsing?: string[] }) {
   // After the turn, completed agents stay for LINGER ms, then leave together.
   const [linger, setLinger] = useState(false);
   useEffect(() => {
@@ -53,7 +54,7 @@ export default function AgentLayer({ agents, busy }: { agents: Agent[]; busy: bo
           <span className="v3-chip v3-chip-light"><i aria-hidden="true" /><span>{LABEL[agent.state]}{agent.detail ? ` · ${agent.detail}` : ''}</span></span>
           <span className="v3-progress" aria-hidden="true"><b style={{ width: `${progress[agent.state]}%` }} /></span>
         </article>
-        {agent.state !== 'error' && <span className="v3-cursor" data-pointer={agent.pointer === 'text' ? 'text' : undefined} aria-hidden="true">
+        {agent.state !== 'error' && !browsing.includes(agent.id) && <span className="v3-cursor" data-pointer={agent.pointer === 'text' ? 'text' : undefined} aria-hidden="true">
           <span className="v3-cursor-move">
             <i className="v3-cursor-arrow" />
             <b>{agent.name}</b>

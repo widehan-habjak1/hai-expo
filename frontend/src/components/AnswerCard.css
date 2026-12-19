@@ -55,3 +55,20 @@
 @media (prefers-reduced-motion: reduce) {
   .ans, .ans::before, .ans-points li, .ans-grid li, .ans-sheet, .ans-sheet-backdrop, .ans-live, .ans-lead::after { animation: none !important; }
 }
+
+/* 전체 답변 시트: rendered in a portal outside .v3, so it carries the light v3 palette itself */
+.ans-sheet-backdrop { --text-primary: #0b1530; --text-secondary: #46557a; --text-subtle: #8a98b8; --border: #d6e0f5; --border-strong: #c3d1ee; --surface: #ffffff;
+  --font-ui: 'Noto Sans KR', 'Geist', system-ui, sans-serif; background: #0b153066; word-break: keep-all; }
+.ans-sheet { background: #fff; color: var(--text-primary); box-shadow: 0 40px 120px -30px #1a40bf73, 0 0 0 1px color-mix(in srgb, var(--ans-accent) 18%, transparent); }
+.ans-sheet-head { background: #fffffff2; }
+.ans-sheet-head small { text-transform: none; letter-spacing: 0; font: 500 12.5px/normal var(--font-ui); }
+.ans-sheet-head h2 { font-weight: 700; }
+.hai-v2 .ans-sheet-tools button { background: #fff; color: var(--text-secondary); cursor: pointer; }
+.hai-v2 .ans-sheet-tools button:hover { background: #eef3ff; color: var(--text-primary); }
+.ans-sheet-body { color: var(--text-primary); }
+.ans-sheet .ans-markdown th { background: color-mix(in srgb, var(--ans-accent) 10%, #fff); font: 600 12.5px/1.3 var(--font-ui); letter-spacing: 0; }
+.ans-sheet .ans-markdown td { color: var(--text-primary); }
+.ans-sheet .ans-markdown tr:hover td { background: #f5f8ff; }
+.ans-sheet .ans-markdown code { background: #eef3ff; }
+.ans-sheet .ans-markdown pre { background: #f5f8ff; }
+.ans-sheet .ans-markdown li::marker { color: var(--ans-accent); }

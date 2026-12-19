@@ -10,8 +10,14 @@ export type Agent = {
 };
 /** Something an agent really did on the expo Mac: a search, a page it opened, a file or folder it wrote, a document. */
 export type Output = { kind: 'search' | 'url' | 'file' | 'folder' | 'doc'; label: string; href?: string | null; open?: string | null };
-export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[] };
-export type Mission = { prompt: string; started: number; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean };
+/** A tab in the research agent's in-page browser: a search it really ran, and the page it clicked and read from it.
+ *  results/page arrive after the query is typed; page null = nothing new to open in that search. */
+export type BrowsePage = { url: string; title: string; host: string; paragraphs: string[]; summary?: boolean };
+export type Browse = { kind: 'search'; query: string; results: { title: string; url: string; host: string }[] | null; page?: BrowsePage | null };
+export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[] };
+export type Mission = { prompt: string; started: number; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
+  /** true: agents really work in this Mac's Chrome/VS Code, so the page doesn't replay browsing in its own mini browser */
+  desk?: boolean };
 export type EventRow = { id: string; at: number; name: string; agent: string; detail: string; tone: Tone };
 export type Memory = { id: string; text: string; at: number };
 export type State = {

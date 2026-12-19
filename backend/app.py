@@ -11,7 +11,7 @@ import re
 import uuid
 import time
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -20,6 +20,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 import desk
+import reader
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -141,6 +142,17 @@ class Live:
                 if len(outputs) < 14:
                     outputs.append({'kind': kind, 'label': str(label)[:80], 'href': href,
                                     'open': desk.relative(open) if open else None})
+
+    def browse(self, agent, entry):
+        """A tab in the agent's in-page browser (HAI 화면의 미니 브라우저): a search or a page it read. Returns the entry,
+        which the caller may fill in later (search results arrive after the query is typed)."""
+        for step in (self.mission or {}).get('steps', []):
+            if step['agent'] == agent and not step.get('final'):
+                tabs = step.setdefault('browse', [])
+                if len(tabs) < 10:
+                    tabs.append(entry)
+                    self.seq += 1
+        return entry
 
     def panel(self, agent, title, items):
         items = [{'primary': str(a)[:60], 'secondary': str(b)[:90]} for a, b in items if str(a).strip()][:7]
@@ -417,6 +429,8 @@ async def research_agent(task, message, live, emit):
         live.set('research', 'working', f'{number}차 검색 · {query[:26]}')
         live.output('research', 'search', query, f'https://www.google.com/search?q={quote_plus(query)}')
         lookup = asyncio.create_task(web_research(query))  # the real search runs while the agent types it into Google
+        tab = live.browse('research', {'kind': 'search', 'query': query, 'results': None})
+        await emit()
         if browser.window is None:
             live.focus('research', 'Google Chrome', await desk.layout('right'))
             await emit()
@@ -424,6 +438,23 @@ async def research_agent(task, message, live, emit):
         text, found = await lookup
         fresh = [source for source in found if source['url'] not in {s['url'] for s in sources}]
         sources.extend(fresh)
+        tab['results'] = [{'title': item['title'], 'url': item['url'], 'host': urlsplit(item['url']).hostname or ''} for item in found[:6]]
+        await emit()
+        page = None
+        if fresh:  # the page it clicks and reads: real paragraphs from the source, else the search summary (labelled)
+            try:
+                lines = await asyncio.wait_for(reader.read(fresh[0]['url']), 6)
+            except TimeoutError:
+                lines = []
+            summary = not lines
+            if summary:
+                plain = re.sub(r'\(?\[([^\]]*)\]\([^)]*\)\)?', '', text).replace('**', '').replace('__', '')
+                lines = [line.strip(' -*#>') for line in re.split(r'(?<=[.!?다요])\s+|\n+', plain) if len(line.strip()) > 30][:5]
+            page = {'url': fresh[0]['url'], 'title': fresh[0]['title'], 'host': urlsplit(fresh[0]['url']).hostname or '',
+                    'paragraphs': lines, 'summary': summary}
+        tab['page'] = page  # None: nothing new to click in this search
+        live.seq += 1
+        await emit()
         for index, source in enumerate(fresh[:2]):
             live.output('research', 'url', source['title'], source['url'])
             if index == 0:  # click through to what it actually read, and read it
@@ -455,9 +486,7 @@ async def research_agent(task, message, live, emit):
             if await browser.open(report.as_uri()) and await desk.js_allowed():
                 await browser.loaded()
                 await browser.read(2)
-    else:
-        live.found(sources)
-    return text, sources[:8]
+    return text, sources[:8]  # without desk actions the HAI page shows this work in its own mini browser
 
 
 async def school_agent(task, message, memory, live, emit):
@@ -649,7 +678,7 @@ async def turn(message, memory, history, LIVE, emit):
     """One visitor request. All state is local to this call; the browser keeps memory and history."""
     memory = [item.strip()[:140] for item in memory if item.strip()][:20]
     history = [{'role': item.role, 'content': item.content[:600]} for item in history][-8:]
-    LIVE.mission = {'prompt': message, 'started': time.time(), 'steps': [
+    LIVE.mission = {'prompt': message, 'started': time.time(), 'desk': desk.enabled(), 'steps': [
         {'agent': 'core', 'title': 'HAI 코어 · 요청 이해', 'state': 'thinking'}]}
     LIVE.event('task.received', 'core', message)
     LIVE.set('core', 'thinking', '요청을 이해하고 에이전트를 고르는 중')

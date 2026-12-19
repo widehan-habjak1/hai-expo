@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
 import { COLORS, LABEL, SHORT, ask, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
 import type { Agent, EventRow, Mission, Output, Past, Step, Visual } from '../lib/live';
+import AgentBrowser from './AgentBrowser';
 import AgentLayer from './AgentLayer';
 import AnswerCard from './AnswerCard';
 import type { Tab } from './Chrome';
@@ -61,7 +62,7 @@ export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
           log={state?.log ?? []} onOpen={past => { openPast(past); setHome(false); }} />
       : <Chat mission={mission!} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
           memories={state?.memories ?? []} onHome={() => setHome(true)} />}
-    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} />}
+    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} browsing={mission && !mission.desk ? mission.steps.filter(step => step.browse?.length).map(step => step.agent) : []} />}
     {(error || (state && !state.ready)) && <p className="v3-error" role="alert">{error || 'OPENAI_API_KEY 가 설정되지 않았어요. .env 파일을 확인해 주세요.'}</p>}
   </section>;
 }
@@ -237,11 +238,18 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
   };
   const byId = (id: string) => agents.find(agent => agent.id === id);
 
-  const signature = `${steps.map(step => step.state).join()}|${mission.answer?.length ?? 0}`;
+  const browsing = !mission.desk && steps.some(step => step.browse?.length && isLive(step.state));
+  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}`).join()}|${mission.answer?.length ?? 0}`;
   useEffect(() => {
     const box = scroller.current;
-    if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
-  }, [signature]);
+    if (!box) return;
+    // While an agent browses in its in-page browser, keep that browser in view; otherwise follow the newest message.
+    const browser = browsing ? box.querySelector<HTMLElement>('.abr') : null;
+    if (browser) {
+      const top = browser.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTo({ top: Math.max(0, top - (box.clientHeight - browser.offsetHeight) / 2), behavior: 'smooth' });
+    } else box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+  }, [signature, browsing]);
 
   return <main className="v3-chat">
     <div className="v3-column">
@@ -263,7 +271,7 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
             {!!work.length && <p className="v3-said">{work.length > 1 ? `${work.map(step => SHORT[step.agent]).join(' · ')} 에이전트가 동시에 일하고,` : `${SHORT[work[0].agent]} 에이전트가 먼저 살펴보고,`}<br />코어가 결과를 검증해 하나로 묶어 드려요.</p>}
           </> : <><p className="v3-core-said">요청을 이해하는 중이에요</p><Typing color={COLORS.core} /></>}
         </Message>
-        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
+        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
         {mission.answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
           <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
             route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => byId(id)?.name ?? id).join(' · ')}` : 'HAI 코어'} />
@@ -323,7 +331,7 @@ function Typing({ color }: { color: string }) {
 
 const ICON: Record<Output['kind'], string> = { search: '🔎', url: '🌐', file: '📄', folder: '📁', doc: '📊' };
 
-function AgentMessage({ step, agent, time }: { step: Step; agent?: Agent; time: string }) {
+function AgentMessage({ step, agent, time, desk }: { step: Step; agent?: Agent; time: string; desk: boolean }) {
   const live = isLive(step.state);
   return <Message time={time} avatar={<span className="v3-avatar-agent" style={{ '--agent': COLORS[step.agent] } as CSSProperties} aria-hidden="true" />}>
     <p className="v3-said" data-visual={step.state}>
@@ -336,6 +344,7 @@ function AgentMessage({ step, agent, time }: { step: Step; agent?: Agent; time: 
           : output.href ? <a href={output.href} target="_blank" rel="noreferrer">{output.label}</a> : <span>{output.label}</span>}
       </li>)}
     </ul>}
+    {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} color={COLORS[step.agent]} />}
     {live ? <><small className="v3-agent-detail">{agent?.detail || LABEL[step.state]}</small><Typing color={COLORS[step.agent]} /></>
       : <small className="v3-agent-detail" data-visual={step.state}>{step.state === 'completed' ? '✓ ' : ''}{agent?.detail && step.state === agent.state ? agent.detail : LABEL[step.state]}</small>}
   </Message>;

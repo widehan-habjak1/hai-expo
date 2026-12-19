@@ -337,3 +337,4 @@
   .v3-recent li { flex: none; }
 }
 @media (max-width: 1239px) { .v3-home { overflow-y: auto; } }
+.v3 .v3-stop { color: #fff; }
