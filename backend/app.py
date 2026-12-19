@@ -46,11 +46,8 @@ AGENTS = {
                'description': '학습 자료, 연습 문제, 공부 계획과 시간표 초안을 만듭니다.'},
     'developer': {'name': '개발자 에이전트', 'role': '코드 · 디버깅 · 설계',
                   'description': '코드 예시, 버그 분석, 소프트웨어 구조 설계를 돕습니다.'},
-    'business': {'name': '비즈니스 에이전트', 'role': '전략 · 분석 · 계획',
-                 'description': '사업 아이디어, 시장·수익 분석, 실행 계획을 세웁니다.'},
-    'personal': {'name': '퍼스널 에이전트', 'role': '일정 · 우선순위 · 루틴',
-                 'description': '하루 계획, 우선순위, 습관과 루틴을 정리합니다.'},
 }
+# 비즈니스 · 퍼스널 에이전트는 전시(hai-expo)에서 숨김: 원본 HAI 에만 있다.
 SPECIALISTS = [key for key in AGENTS if key != 'core']
 SPECIALIST_PROMPTS = {
     'research': '너는 HAI 의 리서치 에이전트다. 웹 검색으로 최신 공개 정보를 찾아 핵심 사실 3~5개를 출처와 함께 한국어로 정리한다. 추측은 추측이라고 표시한다.',
@@ -337,10 +334,10 @@ class ChatIn(BaseModel):
 
 async def plan(message, memory, history):
     system = ('너는 HAI 코어(총괄 에이전트)다. 사용자 요청을 보고 필요한 전문 에이전트를 0~3개 고른다. '
-              '에이전트: research(최신·공개 정보, 웹 검색), school(학습·문제·시간표), developer(코드·개발·GitHub 저장소 리뷰), '
-              'business(사업·전략·수익), personal(일정·우선순위·루틴). 인사, 잡담, 아주 간단한 질문은 assignments 를 비운다. '
+              '에이전트: research(최신·공개 정보, 웹 검색), school(학습·문제·시간표), developer(코드·개발·GitHub 저장소 리뷰). '
+              '인사, 잡담, 아주 간단한 질문은 assignments 를 비운다. '
               '각 에이전트에게 구체적인 한국어 작업을 준다. JSON 만 출력: '
-              '{"intent":"요청 한 줄 요약","assignments":[{"agent":"research|school|developer|business|personal","task":"..."}]}')
+              '{"intent":"요청 한 줄 요약","assignments":[{"agent":"research|school|developer","task":"..."}]}')
     raw = await complete(system, json.dumps({'today': today(), 'request': message, 'memory': memory,
                                              'recent': history}, ensure_ascii=False), json_mode=True, max_tokens=400)
     try:

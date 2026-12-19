@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { COLORS, LABEL, ask, isLive, useLive } from '../lib/live';
 import { AgentGlyph, AgentOrb, CommandBar, EventStream, ListRow, PlanStep, StatCard, StateChip, TopBar, VisualChip } from './Chrome';
 import type { Tab } from './Chrome';
+import './CoreWorkspace.css';
 import './AgentCommand.css';
 
 const tools: Record<string, string[]> = {
@@ -34,18 +35,18 @@ export default function Agents({ onTab }: { onTab: (tab: Tab) => void }) {
       <div className="hai-title-block">
         <small>HAI / 에이전트</small>
         <h1>에이전트 커맨드 센터</h1>
-        <p>HAI 코어가 지휘하는 5개의 전문 에이전트. 누가 무엇을 하고 있는지 실시간으로 확인하세요.</p>
+        <p>HAI 코어가 지휘하는 전문 에이전트. 누가 무엇을 하고 있는지 실시간으로 확인하세요.</p>
       </div>
     </header>
     <div className="hai-stats">
-      <StatCard index={0} tone="cyan" label="작업 중인 에이전트" value={working} detail="전문 에이전트 5개 + 코어" />
+      <StatCard index={0} tone="cyan" label="작업 중인 에이전트" value={working} detail={`전문 에이전트 ${Math.max(0, agents.length - 1)}개 + 코어`} />
       <StatCard index={1} tone="green" label="완료한 작업" value={done} detail="이번 전시 세션 누적" />
       <StatCard index={2} tone="amber" label="대화 메모리" value={state?.stats.memories ?? 0} detail="대화에서 배운 사실" />
       <StatCard index={3} tone="blue" label="평균 처리 시간" value={average != null ? `${average.toFixed(1)}초` : '—'} detail="전문 에이전트 1회 작업" />
     </div>
     <div className="ag-body">
       <section className="hai-panel ag-registry" aria-label="에이전트 목록">
-        <header className="hai-panel-head"><h2>에이전트 목록</h2><span>5 + CORE</span></header>
+        <header className="hai-panel-head"><h2>에이전트 목록</h2><span>{Math.max(0, agents.length - 1)} + CORE</span></header>
         <div className="ag-list hai-scroll">
           {!agents.length && <p className="hai-empty">에이전트를 불러오는 중…</p>}
           {agents.map((agent, index) => <ListRow key={agent.id} index={index} orb={<AgentOrb id={agent.id} />} title={agent.name}

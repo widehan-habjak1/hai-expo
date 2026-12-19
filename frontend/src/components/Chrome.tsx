@@ -44,7 +44,7 @@ export function TopBar({ active, onTab }: { active: Tab; onTab: (tab: Tab) => vo
     : state?.busy ? { tone: 'cyan' as Tone, label: '오케스트레이션 중' } : { tone: 'cyan' as Tone, label: '코어 온라인' };
   return <header className="hai-topbar">
     <div className="hai-brand">
-      <span className="hai-brand-mark"><img src={asset('core-mark.svg')} width="30" height="30" alt="" /></span>
+      <span className="hai-brand-mark"><img src="/hai-v3/hai-mark.png" width="30" height="30" alt="" style={{ borderRadius: 8 }} /></span>
       <span className="hai-wordmark"><strong>HAI</strong><small>HALIM AUTONOMOUS INTELLIGENCE</small></span>
     </div>
     <nav className="hai-nav" ref={nav} aria-label="주요 메뉴">
@@ -54,7 +54,7 @@ export function TopBar({ active, onTab }: { active: Tab; onTab: (tab: Tab) => vo
     </nav>
     <div className="hai-core-status">
       <StateChip tone={status.tone} pulse={state?.busy}>{status.label}</StateChip>
-      <span className="hai-mono-note">{running}/5 에이전트 작업 중</span>
+      <span className="hai-mono-note">{running}/{Math.max(0, (state?.agents.length ?? 1) - 1)} 에이전트 작업 중</span>
     </div>
   </header>;
 }
