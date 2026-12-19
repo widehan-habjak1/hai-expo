@@ -6,6 +6,7 @@ import { ACCEPT, MAX_FILES, addFiles } from '../lib/attach';
 import type { Attachment } from '../lib/attach';
 import AgentBrowser from './AgentBrowser';
 import AgentEditor from './AgentEditor';
+import AgentNotebook from './AgentNotebook';
 import AgentLayer from './AgentLayer';
 import AnswerCard from './AnswerCard';
 import type { Tab } from './Chrome';
@@ -39,12 +40,13 @@ export default function Overview({ onTab, startHome = false }: { onTab: (tab: Ta
   const agents = state?.agents ?? [];
   const mode = mission && !home ? 'chat' : 'home';
 
-  async function send(text = draft, files: Attachment[] = []) {
+  /** From the home screen a request starts a new conversation; from the chat it continues the one on screen. */
+  async function send(text = draft, files: Attachment[] = [], fresh = false) {
     const message = text.trim() || (files.length ? '첨부한 파일을 살펴보고 설명해 줘' : '');
     if (!message || busy || offline) return;
     setDraft('');
     setHome(false);
-    await ask(message, files);
+    await ask(message, files, { fresh });
   }
   function github() {
     setDraft(GITHUB);
@@ -61,11 +63,11 @@ export default function Overview({ onTab, startHome = false }: { onTab: (tab: Ta
       setDraft(''); setHome(false); void reset();
     }} />
     {mode === 'home'
-      ? <Home draft={draft} setDraft={setDraft} send={send} github={github} input={input} busy={busy} offline={offline} memories={state?.memories.length ?? 0}
+      ? <Home draft={draft} setDraft={setDraft} send={(text, files) => send(text, files, true)} github={github} input={input} busy={busy} offline={offline} memories={state?.memories.length ?? 0}
           log={state?.log ?? []} onOpen={past => { openPast(past); setHome(false); }} />
-      : <Chat mission={mission!} thumbs={state?.thumbs ?? {}} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
+      : <Chat mission={mission!} thread={state?.thread ?? []} thumbs={state?.thumbs ?? {}} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
           memories={state?.memories ?? []} onHome={() => setHome(true)} />}
-    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} browsing={mission ? mission.steps.filter(step => step.code || (!mission.desk && step.browse?.length)).map(step => step.agent) : []} />}
+    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} browsing={mission ? mission.steps.filter(step => step.code || step.study || (!mission.desk && step.browse?.length)).map(step => step.agent) : []} />}
     {(error || (state && !state.ready)) && <p className="v3-error" role="alert">{error || 'OPENAI_API_KEY 가 설정되지 않았어요. .env 파일을 확인해 주세요.'}</p>}
   </section>;
 }
@@ -147,6 +149,7 @@ function Recent({ log, onOpen, busy }: { log: Past[]; onOpen: (past: Past) => vo
             <span className="v3-recent-meta">
               <span className="v3-recent-dots" aria-hidden="true">{agents.map(id => <i key={id} style={{ background: COLORS[id] }} />)}</span>
               {agents.map(id => SHORT[id] ?? id).join(' · ')}
+              {!!past.thread?.length && <em className="v3-recent-turns">{past.thread.length + 1}턴</em>}
               <time>{mission.stopped ? '멈춤 · ' : ''}{ago(past.at)}</time>
             </span>
             <strong>{mission.intent ?? mission.prompt}</strong>
@@ -267,8 +270,37 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
 
 /* ---------- 02 — Chat ---------- */
 
-function Chat({ mission, thumbs, agents, events, busy, draft, setDraft, send, input, memories, onHome }: {
-  mission: Mission; thumbs: Record<string, string>; agents: Agent[]; events: EventRow[]; busy: boolean; draft: string; setDraft: (value: string) => void;
+const clockShort = (at: number) => new Date(at * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const HAI_AVATAR = <span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>;
+
+function UserMessage({ mission, thumbs, time }: { mission: Mission; thumbs: Record<string, string>; time: string }) {
+  return <Message avatar={<span className="v3-avatar-me">나</span>} time={time}>
+    <p className="v3-said">{mission.prompt}</p>
+    {!!mission.files?.length && <div className="v3-files v3-files-sent">
+      {mission.files.map(file => <span key={file.name} className="v3-file" data-kind={file.kind} title={file.name}>
+        {thumbs[file.name] ? <img src={thumbs[file.name]} alt="" /> : <i aria-hidden="true">{file.kind === 'pdf' ? 'PDF' : file.kind === 'image' ? '🖼' : '</>'}</i>}
+        <span>{file.name}</span>
+      </span>)}
+    </div>}
+  </Message>;
+}
+
+/** An earlier turn of this conversation: the request, what the agents made (their windows, finished) and HAI's answer. */
+function PastTurn({ mission, thumbs }: { mission: Mission; thumbs: Record<string, string> }) {
+  const work = mission.steps.filter(step => step.agent !== 'core');
+  return <div className="v3-past-turn">
+    <UserMessage mission={mission} thumbs={thumbs} time={clockShort(mission.started)} />
+    {work.map(step => <AgentMessage key={step.agent} step={step} desk={!!mission.desk} busy={false} time="" />)}
+    {mission.answer && <Message avatar={HAI_AVATAR} time="">
+      <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
+        route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => work.find(step => step.agent === id)?.title ?? id).join(' · ')}` : 'HAI 코어'} />
+      {!!mission.results?.length && <Results results={mission.results} />}
+    </Message>}
+  </div>;
+}
+
+function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, send, input, memories, onHome }: {
+  mission: Mission; thread: Mission[]; thumbs: Record<string, string>; agents: Agent[]; events: EventRow[]; busy: boolean; draft: string; setDraft: (value: string) => void;
   send: (text?: string, files?: Attachment[]) => Promise<void>; input: RefObject<HTMLTextAreaElement | null>; memories: { id: string; text: string }[]; onHome: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -287,13 +319,13 @@ function Chat({ mission, thumbs, agents, events, busy, draft, setDraft, send, in
   };
   const byId = (id: string) => agents.find(agent => agent.id === id);
 
-  const browsing = steps.some(step => isLive(step.state) && (step.code || (!mission.desk && step.browse?.length)));
-  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}:${step.code ? 1 : 0}`).join()}|${mission.answer?.length ?? 0}`;
+  const browsing = steps.some(step => isLive(step.state) && (step.code || step.study || (!mission.desk && step.browse?.length)));
+  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}:${step.code ? 1 : 0}${step.study ? 1 : 0}`).join()}|${mission.answer?.length ?? 0}`;
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
     // While an agent browses or codes in its in-page window, keep that window in view; otherwise follow the newest message.
-    const browser = browsing ? box.querySelector<HTMLElement>('.aed, .abr') : null;
+    const browser = browsing ? box.querySelector<HTMLElement>('.aed, .anb, .abr') : null;
     if (browser) {
       const top = browser.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       box.scrollTo({ top: Math.max(0, top - (box.clientHeight - browser.offsetHeight) / 2), behavior: 'smooth' });
@@ -308,15 +340,9 @@ function Chat({ mission, thumbs, agents, events, busy, draft, setDraft, send, in
         <span className="v3-chip v3-chip-light" data-tone={visual === 'working' ? 'core' : visual === 'error' ? 'red' : 'green'}><i aria-hidden="true" />{mission.stopped ? '멈춤' : LABEL[visual]}</span>
       </header>
       <div className="v3-transcript" ref={scroller}>
-        <Message avatar={<span className="v3-avatar-me">나</span>} time="00:00">
-          <p className="v3-said">{mission.prompt}</p>
-          {!!mission.files?.length && <div className="v3-files v3-files-sent">
-            {mission.files.map(file => <span key={file.name} className="v3-file" data-kind={file.kind} title={file.name}>
-              {thumbs[file.name] ? <img src={thumbs[file.name]} alt="" /> : <i aria-hidden="true">{file.kind === 'pdf' ? 'PDF' : file.kind === 'image' ? '🖼' : '</>'}</i>}
-              <span>{file.name}</span>
-            </span>)}
-          </div>}
-        </Message>
+        {thread.map(past => <PastTurn key={past.started} mission={past} thumbs={thumbs} />)}
+        {thread.length > 0 && <p className="v3-turn-divider"><span>이어서 · {clockShort(mission.started)}</span></p>}
+        <UserMessage mission={mission} thumbs={thumbs} time="00:00" />
         <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('agent.assigned') || at('task.received')}>
           {mission.intent ? <>
             <p className="v3-core-said">{work.length ? '좋아요! 팀을 꾸려서 함께 풀어 볼게요.' : '좋아요! 제가 바로 답해 드릴게요.'}</p>
@@ -326,7 +352,7 @@ function Chat({ mission, thumbs, agents, events, busy, draft, setDraft, send, in
             {!!work.length && <p className="v3-said">{work.length > 1 ? `${work.map(step => SHORT[step.agent]).join(' · ')} 에이전트가 동시에 일하고,` : `${SHORT[work[0].agent]} 에이전트가 먼저 살펴보고,`}<br />코어가 결과를 검증해 하나로 묶어 드려요.</p>}
           </> : <><p className="v3-core-said">요청을 이해하는 중이에요</p><Typing color={COLORS.core} /></>}
         </Message>
-        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
+        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} busy={busy} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
         {mission.answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
           <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
             route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => byId(id)?.name ?? id).join(' · ')}` : 'HAI 코어'} />
@@ -386,8 +412,10 @@ function Typing({ color }: { color: string }) {
 
 const ICON: Record<Output['kind'], string> = { search: '🔎', url: '🌐', file: '📄', folder: '📁', doc: '📊' };
 
-function AgentMessage({ step, agent, time, desk }: { step: Step; agent?: Agent; time: string; desk: boolean }) {
+function AgentMessage({ step, agent, time, desk, busy }: { step: Step; agent?: Agent; time: string; desk: boolean; busy: boolean }) {
   const live = isLive(step.state);
+  // Play the agent's window while this turn runs, even if its step finished in the same stream chunk that brought the window.
+  const fresh = live || busy;
   return <Message time={time} avatar={<span className="v3-avatar-agent" style={{ '--agent': COLORS[step.agent] } as CSSProperties} aria-hidden="true" />}>
     <p className="v3-said" data-visual={step.state}>
       <strong>{agent?.name ?? step.title}</strong> · {step.task ?? LABEL[step.state]}
@@ -399,8 +427,9 @@ function AgentMessage({ step, agent, time, desk }: { step: Step; agent?: Agent; 
           : output.href ? <a href={output.href} target="_blank" rel="noreferrer">{output.label}</a> : <span>{output.label}</span>}
       </li>)}
     </ul>}
-    {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} color={COLORS[step.agent]} />}
-    {step.code && <AgentEditor project={step.code} live={live} color={COLORS[step.agent]} />}
+    {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} fresh={fresh} color={COLORS[step.agent]} />}
+    {step.code && <AgentEditor project={step.code} live={live} fresh={fresh} color={COLORS[step.agent]} />}
+    {step.study && <AgentNotebook note={step.study} live={live} fresh={fresh} color={COLORS[step.agent]} />}
     {live ? <><small className="v3-agent-detail">{agent?.detail || LABEL[step.state]}</small><Typing color={COLORS[step.agent]} /></>
       : <small className="v3-agent-detail" data-visual={step.state}>{step.state === 'completed' ? '✓ ' : ''}{agent?.detail && step.state === agent.state ? agent.detail : LABEL[step.state]}</small>}
   </Message>;

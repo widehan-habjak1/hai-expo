@@ -399,3 +399,10 @@
 .v3-dock .v3-file img, .v3-dock .v3-file i { width: 26px; height: 26px; border-radius: 7px; }
 .v3-dock .v3-file-problem { position: absolute; left: 24px; bottom: calc(100% + 8px); padding: 6px 12px; border-radius: 10px; background: #fff; box-shadow: 0 8px 20px -10px #1a40bf66; white-space: nowrap; }
 .v3 .v3-attach:focus-visible, .v3 .v3-add:focus-visible { outline: 0; box-shadow: 0 0 0 3px #2f6bff40; }
+
+/* a conversation: earlier turns stay above the current one */
+.v3-past-turn { display: contents; }
+.v3-turn-divider { display: flex; align-items: center; gap: 12px; margin: 4px 0; font: 500 12px/normal var(--v3-font); color: var(--v3-ink-faint); }
+.v3-turn-divider::before, .v3-turn-divider::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--v3-line), transparent); }
+.v3-turn-divider span { padding: 3px 12px; border: 1px solid var(--v3-line); border-radius: 999px; background: #fff; }
+.v3-recent-turns { padding: 1px 7px; border-radius: 999px; background: #2f6bff1a; font: 600 11px/1.5 var(--v3-font); font-style: normal; color: var(--v3-glow); }

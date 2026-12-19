@@ -3,10 +3,10 @@
   backdrop-filter: blur(16px); box-shadow: 0 18px 44px -20px color-mix(in srgb, var(--agent) 55%, #1a40bf); animation: v3-pop .5s var(--v3-ease) both; }
 
 .abr-tabs { display: flex; gap: 4px; padding: 8px 10px 0; overflow-x: auto; scrollbar-width: none; background: color-mix(in srgb, var(--agent) 9%, #eef3ff); }
-.abr-tabs button { flex: none; max-width: 180px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; border-radius: 10px 10px 0 0;
+.abr .abr-tabs button { flex: none; max-width: 180px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 0; border-radius: 10px 10px 0 0;
   background: transparent; font: 500 12px/normal var(--v3-font); color: var(--v3-ink-muted); animation: v3-pop .35s var(--v3-ease) both; }
-.abr-tabs button[aria-selected='true'] { background: #fff; color: var(--v3-ink); }
-.abr-tabs button:not(:disabled):not([aria-selected='true']):hover { background: #ffffff99; }
+.abr .abr-tabs button[aria-selected='true'] { background: #fff; color: var(--v3-ink); }
+.abr .abr-tabs button:not(:disabled):not([aria-selected='true']):hover { background: #ffffff99; }
 .abr-tabs i { font-style: normal; font-size: 11px; }
 .abr-tabs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -53,6 +53,6 @@
 @media (prefers-reduced-motion: reduce) { .abr-cursor { display: none; } .abr-results li { opacity: 1; transform: none; } }
 .abr-wait:not([data-spin])::before { display: none; }
 .abr-results li[data-picked] a { text-decoration: underline; text-underline-offset: 3px; }
-.abr-back { margin: 0 0 8px; padding: 4px 10px; border: 1px solid var(--v3-line); border-radius: 999px; background: #fff; font: 500 12px/normal var(--v3-font); color: var(--v3-ink-muted); }
-.abr-back:hover { color: var(--v3-ink); border-color: color-mix(in srgb, var(--agent) 50%, var(--v3-line)); }
+.abr .abr-back { margin: 0 0 8px; padding: 4px 10px; border: 1px solid var(--v3-line); border-radius: 999px; background: #fff; font: 500 12px/normal var(--v3-font); color: var(--v3-ink-muted); }
+.abr .abr-back:hover { color: var(--v3-ink); border-color: color-mix(in srgb, var(--agent) 50%, var(--v3-line)); }
 .abr-view > .abr-back { margin-top: 14px; }

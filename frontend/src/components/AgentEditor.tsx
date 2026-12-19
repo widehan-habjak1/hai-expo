@@ -68,13 +68,13 @@ const Badge = ({ lang }: { lang: string }) => {
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 
-export default function AgentEditor({ project, live, color }: { project: CodeProject; live: boolean; color: string }) {
+export default function AgentEditor({ project, live, fresh = live, color }: { project: CodeProject; live: boolean; fresh?: boolean; color: string }) {
   const files = project.files;
   const ready = (file?: CodeFile) => file?.content != null;
   // A conversation reopened later shows everything at once; a live one types each file as it arrives.
   const [at, setAt] = useState(0);
-  const [typed, setTyped] = useState(() => (live ? 0 : Infinity));
-  const [playing, setPlaying] = useState(live);
+  const [typed, setTyped] = useState(() => (fresh ? 0 : Infinity));
+  const [playing, setPlaying] = useState(fresh);
   const latest = useRef({ project, live });
   latest.current = { project, live };
   const frame = useRef<HTMLDivElement>(null);

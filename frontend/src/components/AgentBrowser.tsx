@@ -12,11 +12,11 @@ const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, m
 const shown = (url: string) => { try { const u = new URL(url); return u.host + (u.pathname === '/' ? '' : u.pathname); } catch { return url; } };
 const textWidth = (text: string) => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x1100 ? 13 : 7.2), 0);
 
-export default function AgentBrowser({ tabs, live, color }: { tabs: Browse[]; live: boolean; color: string }) {
+export default function AgentBrowser({ tabs, live, fresh = live, color }: { tabs: Browse[]; live: boolean; fresh?: boolean; color: string }) {
   // A conversation reopened later starts on its last tab; a live one plays from the first.
-  const [at, setAt] = useState(() => (live ? 0 : Math.max(0, tabs.length - 1)));
-  const [phase, setPhase] = useState<Phase>(live ? 'typing' : 'done');
-  const [view, setView] = useState<'results' | 'page'>(() => (!live && tabs[tabs.length - 1]?.page ? 'page' : 'results'));
+  const [at, setAt] = useState(() => (fresh ? 0 : Math.max(0, tabs.length - 1)));
+  const [phase, setPhase] = useState<Phase>(fresh ? 'typing' : 'done');
+  const [view, setView] = useState<'results' | 'page'>(() => (!fresh && tabs[tabs.length - 1]?.page ? 'page' : 'results'));
   const [typed, setTyped] = useState(0);
   const [aim, setAim] = useState<{ x: number; y: number } | null>(null);
   const [ripple, setRipple] = useState(0);

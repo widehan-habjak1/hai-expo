@@ -18,8 +18,16 @@ export type Browse = { kind: 'search'; query: string; results: { title: string; 
 /** The developer agent's project, shown in its in-page editor. content arrives (null until then) as each file is written. */
 export type CodeFile = { path: string; lang: string; purpose?: string; content: string | null };
 export type CodeProject = { title: string; summary: string; name: string; kind: 'python' | 'web'; entry: string; run: string; files: CodeFile[] };
-export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[]; code?: CodeProject };
-export type Mission = { prompt: string; started: number; files?: { name: string; kind: 'image' | 'text' | 'pdf' }[]; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
+/** The school agent's study note, shown in its in-page notebook. quiz is null until the questions arrive. */
+export type QuizItem = { q: string; choices: string[]; answer: string; explain: string };
+export type StudyNote = {
+  title: string; level: string; goal: string; dday: { date: string; label: string } | null;
+  timetable: { days: string[]; rows: { time: string; cells: string[] }[] } | null;
+  strategy: { title: string; detail: string }[]; books: { level: '기본' | '중급' | '심화'; name: string; why: string; check: boolean }[];
+  quiz: QuizItem[] | null;
+};
+export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[]; code?: CodeProject; study?: StudyNote };
+export type Mission = { prompt: string; started: number; memo?: string; notes?: string; files?: { name: string; kind: 'image' | 'text' | 'pdf' }[]; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
   /** true: agents really work in this Mac's Chrome/VS Code, so the page doesn't replay browsing in its own mini browser */
   desk?: boolean };
 export type EventRow = { id: string; at: number; name: string; agent: string; detail: string; tone: Tone };
@@ -29,6 +37,8 @@ export type State = {
   stats: { turns: number; memories: number; runs: number }; model: string; ready: boolean; accessRequired: boolean;
   log: Past[];
   thumbs: Record<string, string>;
+  /** earlier turns of the conversation on screen, oldest first (the current one is `mission`) */
+  thread: Mission[];
 };
 type ServerAgent = Omit<Agent, 'runs' | 'ok' | 'avg_seconds'>;
 type ServerState = {
@@ -40,11 +50,13 @@ type Saved = {
   memories: Memory[]; events: EventRow[]; history: { role: 'user' | 'assistant'; content: string }[];
   runs: Record<string, { runs: number; ok: number; seconds: number }>; turns: number; mission: Mission | null;
   log: Past[];
+  /** earlier turns of the current conversation, oldest first, and that conversation's id (its 최근 대화 card) */
+  thread?: Mission[]; chat?: string;
   /** small previews of photos the visitor attached, by file name (the server never keeps them) */
   thumbs?: Record<string, string>;
 };
 /** One finished conversation, kept in this browser for the 최근 대화 cards. */
-export type Past = { id: string; at: number; mission: Mission };
+export type Past = { id: string; at: number; mission: Mission; thread?: Mission[] };
 
 export const COLORS: Record<string, string> = {
   core: '#65e6f2', research: '#5a8cff', school: '#5ce0ae', developer: '#a88bff', business: '#f6c66b', personal: '#40e0cc',
@@ -67,7 +79,14 @@ function load(): Saved {
   } catch { return empty(); }
 }
 let saved = load();
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private mode */ } };
+const persist = () => {
+  for (let tries = 0; tries < 6; tries += 1) {
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); return; } catch {
+      if (saved.log.length <= 1) return;  // private mode, or nothing left to drop
+      saved.log = saved.log.slice(0, Math.ceil(saved.log.length / 2));  // full: forget the oldest conversations first
+    }
+  }
+};
 
 let server: ServerState | null = null;
 let meta = { model: '', ready: false, accessRequired: false };
@@ -79,15 +98,17 @@ const listeners = new Set<() => void>();
 
 function build(): State | null {
   if (!server) return null;
+  const mission = viewing ?? server.mission ?? saved.mission;
   return {
     busy: busy || server.busy,
     agents: server.agents.map(agent => {
       const run = saved.runs[agent.id];
       return { ...agent, runs: run?.runs ?? 0, ok: run?.ok ?? 0, avg_seconds: run?.runs ? run.seconds / run.runs : null };
     }),
-    mission: viewing ?? server.mission ?? saved.mission,
+    mission,
     log: saved.log,
     thumbs: saved.thumbs ?? {},
+    thread: (saved.thread ?? []).filter(item => item.started !== mission?.started),
     events: saved.events,
     memories: saved.memories,
     stats: { turns: saved.turns, memories: saved.memories.length, runs: Object.values(saved.runs).reduce((n, r) => n + r.runs, 0) },
@@ -150,20 +171,46 @@ export async function stop() {
   else window.setTimeout(() => { if (controller === current) current.abort(); }, 6000);
 }
 
-/** Reopen a past conversation from 최근 대화 (read-only view until the next request). */
+/** Reopen a past conversation from 최근 대화: its turns come back on screen and the next request continues it. */
 export function openPast(past: Past) {
   viewing = past.mission;
+  saved.thread = past.thread ?? [];
+  saved.chat = past.id;
+  saved.mission = past.mission;
+  persist();
   publish();
 }
 
+/** Save the conversation on screen as one 최근 대화 card (updated with every new turn). */
 function keep(mission: Mission | null | undefined) {
   if (!mission?.prompt) return;
-  saved.log = [{ id: `${Date.now()}`, at: Date.now() / 1000, mission }, ...saved.log.filter(item => item.mission.started !== mission.started)].slice(0, 12);
+  const id = saved.chat ?? (saved.chat = `${Date.now()}`);
+  saved.log = [{ id, at: Date.now() / 1000, mission, thread: saved.thread ?? [] },
+    ...saved.log.filter(item => item.id !== id && item.mission.started !== mission.started)].slice(0, 12);
 }
 
-export async function ask(message: string, files: Attachment[] = [], retried = false): Promise<string | null> {
+/** The conversation so far, as the model sees it: every request (with what was in its files) and every answer with the
+ *  work behind it (the timetable, code, sources), so "위의 계획표랑 합쳐 줘" has something to refer to. */
+function history(thread: Mission[]) {
+  return thread.flatMap(mission => {
+    const files = mission.files?.length ? `\n(첨부: ${mission.files.map(file => file.name).join(', ')})` : '';
+    const notes = mission.notes ? `\n[첨부 파일 내용]\n${mission.notes}` : '';
+    const memo = mission.memo ? `\n\n[작업 결과]\n${mission.memo}` : '';
+    return [{ role: 'user' as const, content: (mission.prompt + files + notes).slice(0, 6000) },
+      ...(mission.answer ? [{ role: 'assistant' as const, content: (mission.answer + memo).slice(0, 12000) }] : [])];
+  }).slice(-10);
+}
+
+/** fresh: a new conversation (from the home screen); otherwise the request continues the conversation on screen. */
+export async function ask(message: string, files: Attachment[] = [], options: { fresh?: boolean } = {}, retried = false): Promise<string | null> {
   error = '';
+  const previous = viewing ?? server?.mission ?? saved.mission;
+  if (!retried) {
+    if (options.fresh || !previous?.prompt) { saved.thread = []; saved.chat = `${Date.now()}`; }
+    else saved.thread = [...(saved.thread ?? []).filter(item => item.started !== previous.started), previous].slice(-10);
+  }
   viewing = null;
+  if (server) server = { ...server, mission: null };  // the new turn starts empty below the earlier ones
   busy = true;
   const thumbs = Object.fromEntries(files.filter(file => file.thumb).map(file => [file.name, file.thumb!]));
   if (Object.keys(thumbs).length) {  // keep the newest 16 previews
@@ -178,12 +225,12 @@ export async function ask(message: string, files: Attachment[] = [], retried = f
       signal: own.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Expo-Code': localStorage.getItem(CODE) ?? '' },
-      body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: saved.history.slice(-8),
+      body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: history(saved.thread ?? []),
         attachments: files.map(({ name, kind, data }) => ({ name, kind, data })) }),
     });
     if (response.status === 401 && !retried) {
       const code = window.prompt('접근 코드를 입력해 주세요.');
-      if (code) { localStorage.setItem(CODE, code.trim()); busy = false; return ask(message, files, true); }
+      if (code) { localStorage.setItem(CODE, code.trim()); busy = false; return ask(message, files, options, true); }
     }
     if (!response.ok || !response.body) {
       const body = await response.json().catch(() => ({}));
@@ -214,9 +261,6 @@ export async function ask(message: string, files: Attachment[] = [], retried = f
     }
     keep(server?.mission);
     saved.turns += 1;
-    const note = files.length ? `\n(첨부: ${files.map(file => file.name).join(', ')})` : '';
-    saved.history = [...saved.history, { role: 'user' as const, content: message + note },
-      ...(answer ? [{ role: 'assistant' as const, content: answer.slice(0, 1500) }] : [])].slice(-8);
     persist();
     return answer;
   } catch (err) {
