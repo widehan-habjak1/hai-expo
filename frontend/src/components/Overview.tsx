@@ -26,10 +26,10 @@ const since = (at: number, start: number) => {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
+export default function Overview({ onTab, startHome = false }: { onTab: (tab: Tab) => void; startHome?: boolean }) {
   const { state, offline, error } = useLive();
   const [draft, setDraft] = useState('');
-  const [home, setHome] = useState(false);
+  const [home, setHome] = useState(startHome);
   const input = useRef<HTMLTextAreaElement>(null);
   const busy = !!state?.busy;
   const mission = state?.mission ?? null;
@@ -53,7 +53,7 @@ export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
       <img className="v3-bg-home" src={asset('bg-home.svg')} width="1440" height="1024" alt="" />
       <img className="v3-bg-chat" src={asset('bg-chat.svg')} width="1440" height="1024" alt="" />
     </div>
-    <Nav busy={busy} offline={offline} agents={agents} onTab={onTab} onReset={() => {
+    <Nav busy={busy} offline={offline} agents={agents} onTab={onTab} onHome={() => { setHome(true); setDraft(''); }} onReset={() => {
       if (!window.confirm('대화와 메모리를 모두 지우고 새 관람객 모드로 시작할까요?')) return;
       setDraft(''); setHome(false); void reset();
     }} />
@@ -67,18 +67,18 @@ export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
   </section>;
 }
 
-export function Nav({ busy, offline, agents, onTab, onReset, active = 'overview' }: {
-  busy: boolean; offline: boolean; agents: Agent[]; onTab: (tab: Tab) => void; onReset: () => void; active?: Tab;
+export function Nav({ busy, offline, agents, onTab, onReset, onHome, active = 'overview' }: {
+  busy: boolean; offline: boolean; agents: Agent[]; onTab: (tab: Tab) => void; onReset: () => void; onHome: () => void; active?: Tab;
 }) {
   const specialists = agents.filter(agent => agent.id !== 'core');
   const running = specialists.filter(agent => isLive(agent.state)).length;
   const status = offline ? { tone: 'red', label: '백엔드 연결 끊김' }
     : busy ? { tone: 'core', label: `오케스트레이션 중 · ${running}/${specialists.length} 작업` } : { tone: 'green', label: '코어 온라인' };
   return <header className="v3-nav">
-    <div className="v3-brand">
+    <button type="button" className="v3-brand" onClick={onHome} aria-label="HAI 처음 화면으로">
       <span className="v3-logo"><img src={asset('hai-mark.png')} width="40" height="40" alt="" /></span>
       <span className="v3-wordmark"><strong>HAI</strong><small>할림이의 AI 에이전트</small></span>
-    </div>
+    </button>
     <nav className="v3-tabs" aria-label="주요 메뉴">
       <button type="button" aria-current={active === 'overview' ? 'page' : undefined} onClick={() => onTab('overview')}>오버뷰</button>
       <button type="button" aria-current={active === 'agents' ? 'page' : undefined} onClick={() => onTab('agents')}>에이전트</button>
@@ -196,7 +196,7 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
     onChange={event => setDraft(event.target.value)}
     onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (canSend) void send(); } }} />;
   const sendButton = <button type="submit" className="v3-send" disabled={!canSend} aria-label="보내기">
-    <img src={asset(variant === 'hero' ? 'icon-send.svg' : 'icon-send-disabled.svg')} width={variant === 'hero' ? 44 : 40} height={variant === 'hero' ? 44 : 40} alt="" />
+    <svg viewBox="0 0 44 44" width="22" height="22" aria-hidden="true"><path d="M13 13.5L32 22L13 30.5L16.5 22L13 13.5Z" fill="currentColor" /></svg>
   </button>;
   const stopButton = <button type="button" className="v3-stop" disabled={stopping} aria-label="에이전트 작업 멈추기"
     onClick={() => { setStopping(true); void stop(); }}>

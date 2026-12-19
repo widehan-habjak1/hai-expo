@@ -338,3 +338,32 @@
 }
 @media (max-width: 1239px) { .v3-home { overflow-y: auto; } }
 .v3 .v3-stop { color: #fff; }
+
+/* ---------- brighter chrome (logo button, plan bar, send) ---------- */
+/* logo: a glass pill like the tab switcher, and the way back to the first screen */
+.v3 .v3-brand { justify-self: start; padding: 5px 16px 5px 5px; border: 1px solid #ffffff3d; border-radius: 18px; background: #ffffff1f; backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px -12px #0a1a5c80; color: #fff; text-align: left; transition: background .25s, transform .25s var(--v3-ease), box-shadow .25s; }
+.v3 .v3-brand:hover { background: #ffffff33; transform: translateY(-1px); box-shadow: 0 12px 28px -12px #0a1a5ca6; }
+.v3 .v3-brand:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.v3-brand .v3-logo { border: 0; border-radius: 13px; box-shadow: 0 0 0 1px #ffffff40, 0 4px 14px -4px #2f6bffb3; }
+.v3-brand .v3-wordmark small { color: #ffffffcc; }
+.v3-wordmark { text-shadow: 0 1px 8px #0a1a5c4d; }
+
+/* plan bar: light glass instead of the night bar */
+.v3-timeline { border: 1px solid #fff; background: #ffffffd9; backdrop-filter: blur(18px); box-shadow: 0 18px 44px -16px #1a40bf40; }
+.v3-timeline-label { color: var(--v3-ink); }
+.v3-timeline-label small { opacity: 1; color: var(--v3-ink-faint); }
+.v3-timeline li span { color: var(--v3-ink); }
+.v3-timeline li b { color: var(--v3-ink-faint); }
+.v3-timeline li[data-visual='idle'] span { color: var(--v3-ink-faint); }
+.v3-timeline li[data-active] { background: color-mix(in srgb, var(--agent) 14%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 35%, transparent); }
+.v3-timeline li[data-visual='error'] span { color: #d93a44; }
+.v3-percent { background: var(--v3-mist); color: var(--v3-glow); }
+
+/* send: solid when there is something to send, a calm grey-blue circle while the box is empty */
+.v3 .v3-send { display: grid; place-items: center; width: 44px; height: 44px; background: var(--v3-glow); color: #fff; box-shadow: 0 8px 18px -8px #2f6bffb3;
+  transition: transform .2s var(--v3-ease), background .2s, box-shadow .2s, color .2s; }
+.v3 .v3-dock .v3-send { width: 40px; height: 40px; }
+.v3 .v3-send svg { margin-left: 2px; }
+.v3 .v3-send:disabled { opacity: 1; background: #e3eaff; color: #9fb4e6; box-shadow: none; }
+.v3 .v3-send:not(:disabled):hover { background: #1f58f0; }

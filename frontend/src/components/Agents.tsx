@@ -33,7 +33,7 @@ function Orb({ id, size = 44 }: { id: string; size?: number }) {
   return <span className="v3-avatar-agent agc-orb" style={{ '--agent': COLORS[id], width: size, height: size } as CSSProperties} aria-hidden="true" />;
 }
 
-export default function Agents({ onTab }: { onTab: (tab: Tab) => void }) {
+export default function Agents({ onTab, onHome }: { onTab: (tab: Tab) => void; onHome: () => void }) {
   const { state, offline } = useLive();
   const [selected, setSelected] = useState('core');
   const [draft, setDraft] = useState('');
@@ -68,7 +68,7 @@ export default function Agents({ onTab }: { onTab: (tab: Tab) => void }) {
     <div className="v3-bg" aria-hidden="true">
       <img className="v3-bg-chat" src={asset('bg-chat.svg')} width="1440" height="1024" alt="" />
     </div>
-    <Nav active="agents" busy={busy} offline={offline} agents={agents} onTab={onTab} onReset={() => {
+    <Nav active="agents" busy={busy} offline={offline} agents={agents} onTab={onTab} onHome={onHome} onReset={() => {
       if (!window.confirm('대화와 메모리를 모두 지우고 새 관람객 모드로 시작할까요?')) return;
       setDraft(''); void reset();
     }} />
