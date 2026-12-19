@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
-import { COLORS, LABEL, SHORT, ask, isLive, openResult, reset, stop, useLive } from '../lib/live';
-import type { Agent, EventRow, Mission, Output, Step, Visual } from '../lib/live';
+import { COLORS, LABEL, SHORT, ask, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
+import type { Agent, EventRow, Mission, Output, Past, Step, Visual } from '../lib/live';
 import AgentLayer from './AgentLayer';
 import AnswerCard from './AnswerCard';
 import type { Tab } from './Chrome';
 import './Overview.css';
 
 /** Figma “Asdahuka UI Design → HAI v3 (expo)”: 01 — Home (idle) and 02 — Chat (agents working). */
-const asset = (name: string) => `/hai-v3/${name}`;
+export const asset = (name: string) => `/hai-v3/${name}`;
 const GITHUB = '깃허브 아이디 ( 여기에 입력 ) 의 저장소를 리뷰해 줘';
 type Starter = { agent: string; label: string; prompt?: string };
 const STARTERS: Starter[][] = [[
@@ -57,7 +57,8 @@ export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
       setDraft(''); setHome(false); void reset();
     }} />
     {mode === 'home'
-      ? <Home draft={draft} setDraft={setDraft} send={send} github={github} input={input} busy={busy} offline={offline} memories={state?.memories.length ?? 0} />
+      ? <Home draft={draft} setDraft={setDraft} send={send} github={github} input={input} busy={busy} offline={offline} memories={state?.memories.length ?? 0}
+          log={state?.log ?? []} onOpen={past => { openPast(past); setHome(false); }} />
       : <Chat mission={mission!} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
           memories={state?.memories ?? []} onHome={() => setHome(true)} />}
     {mode === 'chat' && <AgentLayer agents={agents} busy={busy} />}
@@ -65,7 +66,9 @@ export default function Overview({ onTab }: { onTab: (tab: Tab) => void }) {
   </section>;
 }
 
-function Nav({ busy, offline, agents, onTab, onReset }: { busy: boolean; offline: boolean; agents: Agent[]; onTab: (tab: Tab) => void; onReset: () => void }) {
+export function Nav({ busy, offline, agents, onTab, onReset, active = 'overview' }: {
+  busy: boolean; offline: boolean; agents: Agent[]; onTab: (tab: Tab) => void; onReset: () => void; active?: Tab;
+}) {
   const specialists = agents.filter(agent => agent.id !== 'core');
   const running = specialists.filter(agent => isLive(agent.state)).length;
   const status = offline ? { tone: 'red', label: '백엔드 연결 끊김' }
@@ -76,8 +79,8 @@ function Nav({ busy, offline, agents, onTab, onReset }: { busy: boolean; offline
       <span className="v3-wordmark"><strong>HAI</strong><small>할림이의 AI 에이전트</small></span>
     </div>
     <nav className="v3-tabs" aria-label="주요 메뉴">
-      <button type="button" aria-current="page">오버뷰</button>
-      <button type="button" onClick={() => onTab('agents')}>에이전트</button>
+      <button type="button" aria-current={active === 'overview' ? 'page' : undefined} onClick={() => onTab('overview')}>오버뷰</button>
+      <button type="button" aria-current={active === 'agents' ? 'page' : undefined} onClick={() => onTab('agents')}>에이전트</button>
     </nav>
     <div className="v3-actions">
       <span className="v3-chip v3-chip-dark" data-tone={status.tone}><i aria-hidden="true" />{status.label}</span>
@@ -88,9 +91,10 @@ function Nav({ busy, offline, agents, onTab, onReset }: { busy: boolean; offline
 
 /* ---------- 01 — Home ---------- */
 
-function Home({ draft, setDraft, send, github, input, busy, offline, memories }: {
+function Home({ draft, setDraft, send, github, input, busy, offline, memories, log, onOpen }: {
   draft: string; setDraft: (value: string) => void; send: (text?: string) => Promise<void>; github: () => void;
   input: RefObject<HTMLTextAreaElement | null>; busy: boolean; offline: boolean; memories: number;
+  log: Past[]; onOpen: (past: Past) => void;
 }) {
   return <main className="v3-home">
     <h1 className="v3-headline">
@@ -113,8 +117,42 @@ function Home({ draft, setDraft, send, github, input, busy, offline, memories }:
           onClick={() => starter.prompt ? void send(starter.prompt) : github()}><i aria-hidden="true" />{starter.label}</button>)}
       </div>)}
     </div>
-    <p className="v3-footnote">화면의 모든 상태는 백엔드에서 실제로 일어난 이벤트예요.</p>
+    {log.length ? <Recent log={log} onOpen={onOpen} busy={busy} />
+      : <p className="v3-footnote">화면의 모든 상태는 백엔드에서 실제로 일어난 이벤트예요.</p>}
   </main>;
+}
+
+const ago = (at: number) => {
+  const minutes = Math.round((Date.now() / 1000 - at) / 60);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}시간 전`;
+  return new Date(at * 1000).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' });
+};
+const firstLine = (text = '') => text.replace(/[#*>`|_-]/g, ' ').split('\n').map(line => line.trim()).find(Boolean) ?? '';
+
+/** 최근 대화: this visitor's finished conversations (kept in this browser). Click to reopen one. */
+function Recent({ log, onOpen, busy }: { log: Past[]; onOpen: (past: Past) => void; busy: boolean }) {
+  return <section className="v3-recent" aria-label="최근 대화">
+    <p>최근 대화 <span>{log.length}</span></p>
+    <ul>
+      {log.slice(0, 8).map((past, index) => {
+        const mission = past.mission;
+        const agents = mission.agents?.length ? mission.agents : ['core'];
+        return <li key={past.id} style={{ '--i': index } as CSSProperties}>
+          <button type="button" disabled={busy} onClick={() => onOpen(past)} title={mission.prompt}>
+            <span className="v3-recent-meta">
+              <span className="v3-recent-dots" aria-hidden="true">{agents.map(id => <i key={id} style={{ background: COLORS[id] }} />)}</span>
+              {agents.map(id => SHORT[id] ?? id).join(' · ')}
+              <time>{mission.stopped ? '멈춤 · ' : ''}{ago(past.at)}</time>
+            </span>
+            <strong>{mission.intent ?? mission.prompt}</strong>
+            <small>{firstLine(mission.answer) || mission.prompt}</small>
+          </button>
+        </li>;
+      })}
+    </ul>
+  </section>;
 }
 
 /* ---------- Composer (hero + dock) ---------- */
@@ -124,7 +162,7 @@ type Recognition = { lang: string; interimResults: boolean; start: () => void; s
 const Speech = (window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }).SpeechRecognition
   ?? (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
 
-function Composer({ variant, draft, setDraft, send, input, disabled, placeholder, children, busy = false }: {
+export function Composer({ variant, draft, setDraft, send, input, disabled, placeholder, children, busy = false }: {
   variant: 'hero' | 'dock'; draft: string; setDraft: (value: string) => void; send: (text?: string) => Promise<void>;
   input: RefObject<HTMLTextAreaElement | null>; disabled: boolean; placeholder: string; children?: ReactNode; busy?: boolean;
 }) {

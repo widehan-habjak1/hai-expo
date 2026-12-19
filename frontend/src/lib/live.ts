@@ -17,6 +17,7 @@ export type Memory = { id: string; text: string; at: number };
 export type State = {
   busy: boolean; agents: Agent[]; mission: Mission | null; events: EventRow[]; memories: Memory[];
   stats: { turns: number; memories: number; runs: number }; model: string; ready: boolean; accessRequired: boolean;
+  log: Past[];
 };
 type ServerAgent = Omit<Agent, 'runs' | 'ok' | 'avg_seconds'>;
 type ServerState = {
@@ -27,7 +28,10 @@ type ServerState = {
 type Saved = {
   memories: Memory[]; events: EventRow[]; history: { role: 'user' | 'assistant'; content: string }[];
   runs: Record<string, { runs: number; ok: number; seconds: number }>; turns: number; mission: Mission | null;
+  log: Past[];
 };
+/** One finished conversation, kept in this browser for the 최근 대화 cards. */
+export type Past = { id: string; at: number; mission: Mission };
 
 export const COLORS: Record<string, string> = {
   core: '#65e6f2', research: '#5a8cff', school: '#5ce0ae', developer: '#a88bff', business: '#f6c66b', personal: '#40e0cc',
@@ -41,9 +45,13 @@ export const isLive = (visual: Visual) => visual === 'thinking' || visual === 'w
 
 const KEY = 'hai-expo-session';
 const CODE = 'hai-expo-code';
-const empty = (): Saved => ({ memories: [], events: [], history: [], runs: {}, turns: 0, mission: null });
+const empty = (): Saved => ({ memories: [], events: [], history: [], runs: {}, turns: 0, mission: null, log: [] });
 function load(): Saved {
-  try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return empty(); }
+  try {
+    const data: Saved = { ...empty(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    if (!data.log.length && data.mission?.prompt) data.log = [{ id: 'first', at: data.mission.started, mission: data.mission }];  // before 최근 대화 existed
+    return data;
+  } catch { return empty(); }
 }
 let saved = load();
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private mode */ } };
@@ -53,6 +61,7 @@ let meta = { model: '', ready: false, accessRequired: false };
 let offline = false;
 let error = '';
 let busy = false;
+let viewing: Mission | null = null;  // a past conversation reopened from 최근 대화
 const listeners = new Set<() => void>();
 
 function build(): State | null {
@@ -63,7 +72,8 @@ function build(): State | null {
       const run = saved.runs[agent.id];
       return { ...agent, runs: run?.runs ?? 0, ok: run?.ok ?? 0, avg_seconds: run?.runs ? run.seconds / run.runs : null };
     }),
-    mission: server.mission ?? saved.mission,
+    mission: viewing ?? server.mission ?? saved.mission,
+    log: saved.log,
     events: saved.events,
     memories: saved.memories,
     stats: { turns: saved.turns, memories: saved.memories.length, runs: Object.values(saved.runs).reduce((n, r) => n + r.runs, 0) },
@@ -126,8 +136,20 @@ export async function stop() {
   else window.setTimeout(() => { if (controller === current) current.abort(); }, 6000);
 }
 
+/** Reopen a past conversation from 최근 대화 (read-only view until the next request). */
+export function openPast(past: Past) {
+  viewing = past.mission;
+  publish();
+}
+
+function keep(mission: Mission | null | undefined) {
+  if (!mission?.prompt) return;
+  saved.log = [{ id: `${Date.now()}`, at: Date.now() / 1000, mission }, ...saved.log.filter(item => item.mission.started !== mission.started)].slice(0, 12);
+}
+
 export async function ask(message: string, retried = false): Promise<string | null> {
   error = '';
+  viewing = null;
   busy = true;
   publish();
   let runs: ServerState['runs'] = [];
@@ -140,7 +162,7 @@ export async function ask(message: string, retried = false): Promise<string | nu
       body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: saved.history.slice(-8) }),
     });
     if (response.status === 401 && !retried) {
-      const code = window.prompt('전시용 접근 코드를 입력해 주세요.');
+      const code = window.prompt('접근 코드를 입력해 주세요.');
       if (code) { localStorage.setItem(CODE, code.trim()); busy = false; return ask(message, true); }
     }
     if (!response.ok || !response.body) {
@@ -170,6 +192,7 @@ export async function ask(message: string, retried = false): Promise<string | nu
       const current = saved.runs[run.agent] ?? { runs: 0, ok: 0, seconds: 0 };
       saved.runs[run.agent] = { runs: current.runs + 1, ok: current.ok + (run.ok ? 1 : 0), seconds: current.seconds + run.seconds };
     }
+    keep(server?.mission);
     saved.turns += 1;
     saved.history = [...saved.history, { role: 'user' as const, content: message },
       ...(answer ? [{ role: 'assistant' as const, content: answer.slice(0, 1500) }] : [])].slice(-8);
@@ -183,6 +206,7 @@ export async function ask(message: string, retried = false): Promise<string | nu
           steps: mission.steps.map(step => step.state === 'completed' ? step : { ...step, state: 'error' as const }) };
         saved.mission = stopped;
         if (server) server = { ...server, mission: stopped };
+        keep(stopped);
         persist();
       }
       return null;
@@ -200,6 +224,7 @@ export async function ask(message: string, retried = false): Promise<string | nu
 /** New visitor: forget this browser's memory, history and events. */
 export async function reset() {
   saved = empty();
+  viewing = null;
   persist();
   server = server && { ...server, mission: null, events: [], agents: server.agents.map(agent => ({ ...agent, state: 'idle', detail: '', task: '' })) };
   await fetch('/api/reset', { method: 'POST' }).catch(() => undefined);

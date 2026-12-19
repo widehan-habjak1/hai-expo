@@ -308,3 +308,32 @@
 .v3-stop:hover:not(:disabled) i { background: #fff; }
 .v3-stop:disabled { opacity: .6; cursor: default; }
 .v3-stop:focus-visible { outline: 2px solid var(--v3-glow); outline-offset: 3px; }
+
+/* 최근 대화: 홈 화면 아래 카드 (이 브라우저에 저장된 지난 대화) */
+.v3-recent { width: min(1040px, calc(100vw - 48px)); margin-top: auto; padding-bottom: 22px; display: flex; flex-direction: column; gap: 10px; animation: v3-rise .9s var(--v3-ease) .32s both; }
+.v3-recent > p { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 13px/normal var(--v3-font); color: var(--v3-ink-muted); }
+.v3-recent > p span { padding: 1px 8px; border-radius: 999px; background: #ffffffb3; font: 500 11px/1.6 'Geist Mono', monospace; color: var(--v3-ink-muted); }
+.v3-recent ul { margin: 0; padding: 2px 2px 8px; list-style: none; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.v3-recent li { flex: 0 0 240px; scroll-snap-align: start; animation: v3-pop .45s var(--v3-ease) calc(var(--i) * 50ms + .35s) both; }
+.v3-recent button { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; box-sizing: border-box; border: 1px solid #fff; border-radius: 18px;
+  background: #ffffffc7; backdrop-filter: blur(16px); text-align: left; box-shadow: 0 10px 28px -16px #1a40bf4d;
+  transition: transform .25s var(--v3-ease), box-shadow .25s var(--v3-ease), background .2s; }
+.v3-recent button:not(:disabled):hover { transform: translateY(-3px); background: #fff; box-shadow: 0 16px 34px -14px #1a40bf66; }
+.v3-recent button:focus-visible { outline: 2px solid var(--v3-glow); outline-offset: 2px; }
+.v3-recent button:disabled { opacity: .6; }
+.v3-recent-meta { display: flex; align-items: center; gap: 6px; font: 500 11.5px/normal var(--v3-font); color: var(--v3-ink-muted); }
+.v3-recent-dots { display: inline-flex; }
+.v3-recent-dots i { width: 8px; height: 8px; border: 1.5px solid #fff; border-radius: 50%; }
+.v3-recent-dots i + i { margin-left: -3px; }
+.v3-recent time { margin-left: auto; font: 400 11px/normal 'Geist Mono', monospace; color: var(--v3-ink-faint); }
+.v3-recent strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.4 var(--v3-font); color: var(--v3-ink); }
+.v3-recent small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1.4 var(--v3-font); color: var(--v3-ink-muted); }
+/* wide screens: 최근 대화 as a rail beside the hero, always in view */
+@media (min-width: 1240px) {
+  .v3-recent { position: absolute; left: 28px; top: 8px; width: 216px; margin: 0; padding: 0; max-height: calc(100% - 40px); animation-delay: .2s; }
+  .v3-recent > p { color: #ffffffcc; }
+  .v3-recent > p span { background: #ffffff24; color: #fff; }
+  .v3-recent ul { flex-direction: column; overflow: auto; gap: 10px; padding: 2px 4px 8px 2px; }
+  .v3-recent li { flex: none; }
+}
+@media (max-width: 1239px) { .v3-home { overflow-y: auto; } }

@@ -473,5 +473,5 @@ li{{margin:6px 0}} a{{color:{accent}}}
 .hai-back{{position:sticky;top:16px;float:right;z-index:9;display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:999px;
   background:#0b1530;color:#fff;font:600 14px/1 'Noto Sans KR',-apple-system,sans-serif;text-decoration:none;box-shadow:0 8px 24px #0b153033}}
 .hai-back:hover{{background:{accent}}}
-</style></head><body>{BACK.format(url=HAI_URL)}<header><small>HAI EXPO · {time.strftime('%Y-%m-%d %H:%M')}</small><h1>{html.escape(title)}</h1></header>
+</style></head><body>{BACK.format(url=HAI_URL)}<header><small>HAI · {time.strftime('%Y-%m-%d %H:%M')}</small><h1>{html.escape(title)}</h1></header>
 {''.join(out)}</body></html>'''

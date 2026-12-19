@@ -199,7 +199,7 @@ class Cursors:
         directory = DATA / 'macos-cursors'
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         version = hashlib.sha256(self.SOURCE.read_bytes()).hexdigest()
-        bundle, stamp = directory / 'HAI Expo Cursors.app', directory / 'version'
+        bundle, stamp = directory / 'HAI Cursors.app', directory / 'version'
         if (bundle / 'Contents' / 'MacOS' / 'HAICursors').is_file() and stamp.is_file() and stamp.read_text() == version:
             return bundle
         with tempfile.TemporaryDirectory(dir=directory) as temp:
@@ -207,7 +207,7 @@ class Cursors:
             contents = built / 'Contents'
             (contents / 'MacOS').mkdir(parents=True)
             (contents / 'Info.plist').write_bytes(plistlib.dumps({
-                'CFBundleIdentifier': self.BUNDLE_ID, 'CFBundleName': 'HAI Expo Cursors', 'CFBundleExecutable': 'HAICursors',
+                'CFBundleIdentifier': self.BUNDLE_ID, 'CFBundleName': 'HAI Cursors', 'CFBundleExecutable': 'HAICursors',
                 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1', 'LSUIElement': True, 'LSMinimumSystemVersion': '13.0',
                 'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True}}))
             if await self.run('/usr/bin/swiftc', '-O', '-swift-version', '5', '-module-cache-path', directory / 'swift-cache',
@@ -540,7 +540,7 @@ async def build_project(task, message, live, emit):
                 live.output('developer', 'url', 'index.html 미리보기', open=page)
                 live.focus('developer', 'Google Chrome', browser.rect)
         await desk.finder(folder)
-    where = f'`~/HAI-Workspace/code/{folder.name}`' if folder else '(전시 서버에서는 파일을 만들지 않고 코드만 보여 줍니다)'
+    where = f'`~/HAI-Workspace/code/{folder.name}`' if folder else '(웹 버전에서는 파일을 만들지 않고 코드만 보여 줍니다)'
     return (f"**{plan.get('title', '프로젝트')}** — {plan.get('summary', '')}\n\n폴더: {where}\n\n실행: {plan.get('run', '')}\n\n"
             + '\n\n'.join(previews))
 
@@ -731,7 +731,7 @@ async def turn(message, memory, history, LIVE, emit):
 
 # ---------- API ----------
 
-app = FastAPI(title='HAI Expo')
+app = FastAPI(title='HAI')
 
 
 def snapshot(live):
@@ -813,7 +813,7 @@ async def chat(data: ChatIn, x_expo_code: str = Header(default='')):
     import hmac
     global LIVE
     if ACCESS_CODE and not hmac.compare_digest(x_expo_code.strip().encode(), ACCESS_CODE.encode()):
-        raise HTTPException(401, '전시용 접근 코드가 필요합니다.')
+        raise HTTPException(401, '접근 코드가 필요합니다.')
     if not os.getenv('OPENAI_API_KEY'):
         raise HTTPException(503, 'OPENAI_API_KEY 가 설정되지 않았습니다.')
     serverless = bool(os.getenv('VERCEL'))
