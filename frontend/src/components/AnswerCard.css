@@ -72,3 +72,28 @@
 .ans-sheet .ans-markdown code { background: #eef3ff; }
 .ans-sheet .ans-markdown pre { background: #f5f8ff; }
 .ans-sheet .ans-markdown li::marker { color: var(--ans-accent); }
+
+/* 전체 답변 보기 — what each agent researched or made, under HAI's answer */
+.ans-results { margin: 6px 0 28px; display: flex; flex-direction: column; gap: 16px; }
+.ans-results-title { margin: 10px 0 0; padding-top: 18px; border-top: 1px solid var(--border); font: 600 12.5px/normal var(--font-ui); color: var(--text-subtle); }
+.ans-result { padding: 16px 18px 6px; border: 1px solid var(--border); border-left: 4px solid var(--agent); border-radius: 14px; background: color-mix(in srgb, var(--agent) 4%, #fff); }
+.ans-result > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ans-result > header i { width: 10px; height: 10px; border-radius: 50%; background: var(--agent); }
+.ans-result > header strong { font: 700 15px/normal var(--font-ui); color: var(--text-primary); }
+.ans-result > header small { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--agent) 16%, #fff); font: 500 11.5px/normal var(--font-ui); color: var(--text-secondary); }
+.ans-result-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.hai-v2 .ans-result-tools button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font: 600 12px/normal var(--font-ui); color: var(--text-primary); cursor: pointer; }
+.hai-v2 .ans-result-tools button:hover { border-color: var(--agent); }
+.ans-result .ans-markdown { font-size: 14px; line-height: 1.7; color: var(--text-primary); }
+.ans-result .ans-markdown table { font-size: 12.5px; }
+.ans-result .ans-markdown td, .ans-result .ans-markdown th { word-break: keep-all; }
+.ans-result-lead { margin: 0 0 10px; font: 400 14px/1.6 var(--font-ui); color: var(--text-primary); }
+.ans-result-more, .ans-result-file { margin: 4px 0 12px; }
+.ans-result-more summary, .ans-result-file summary { cursor: pointer; padding: 6px 0; font: 600 13px/normal var(--font-ui); color: var(--text-primary); }
+.ans-result-file summary small { font-weight: 400; color: var(--text-subtle); }
+.ans-result-more ol { margin: 4px 0 0; padding-left: 22px; font: 400 13.5px/1.65 var(--font-ui); color: var(--text-secondary); }
+.ans-result-file pre { max-height: 420px; margin: 6px 0 0; padding: 14px 16px; overflow: auto; border-radius: 10px; background: #f5f7fc; border: 1px solid var(--border);
+  font: 400 12.5px/1.55 'Geist Mono', 'SF Mono', Menlo, monospace; color: #1f2a44; white-space: pre; }
+.ans-result-sources { margin: 4px 0 12px; padding-left: 20px; font: 400 13px/1.6 var(--font-ui); }
+.ans-result-sources a { color: var(--ans-accent); }
+.ans-result-sources small { margin-left: 8px; color: var(--text-subtle); }

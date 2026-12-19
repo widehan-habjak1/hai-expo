@@ -63,11 +63,11 @@ export function daysLeft(date: string) {
 
 /** A clean printable page (Save as PDF from the print dialog), opened in a new tab. Answers go on a separate last page. */
 export function printNote(note: StudyNote) {
-  const table = note.timetable ? `<h2>시간표</h2><table><tr><th>시간</th>${note.timetable.days.map(day => `<th>${html(day)}</th>`).join('')}</tr>
+  const table = note.timetable ? `<h2>${html(note.labels?.timetable || '시간표')}</h2><table><tr><th>시간</th>${note.timetable.days.map(day => `<th>${html(day)}</th>`).join('')}</tr>
     ${note.timetable.rows.map(row => `<tr><th>${html(row.time)}</th>${row.cells.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`).join('')}</table>` : '';
-  const strategy = note.strategy.length ? `<h2>학습 전략</h2><ol class="check">${note.strategy.map(item => `<li><b>${html(item.title)}</b> ${html(item.detail)}</li>`).join('')}</ol>` : '';
-  const books = note.books.length ? `<h2>문제집</h2><ul>${note.books.map(item => `<li><span class="lv">${item.level}</span><b>${html(item.name)}</b>${item.check ? ' <small>(확인 필요)</small>' : ''} — ${html(item.why)}</li>`).join('')}</ul>` : '';
-  const quiz = note.quiz?.length ? `<h2>연습 문제</h2><ol>${note.quiz.map(item => `<li>${html(item.q)}${item.choices.length ? `<ol class="choices">${item.choices.map(choice => `<li>${html(choice)}</li>`).join('')}</ol>` : '<div class="blank"></div>'}</li>`).join('')}</ol>
+  const strategy = note.strategy.length ? `<h2>${html(note.labels?.strategy || '학습 전략')}</h2><ol class="check">${note.strategy.map(item => `<li><b>${html(item.title)}</b> ${html(item.detail)}</li>`).join('')}</ol>` : '';
+  const books = note.books.length ? `<h2>${html(note.labels?.books || '문제집')}</h2><ul>${note.books.map(item => `<li><span class="lv">${item.level}</span><b>${html(item.name)}</b>${item.check ? ' <small>(확인 필요)</small>' : ''} — ${html(item.why)}</li>`).join('')}</ul>` : '';
+  const quiz = note.quiz?.length ? `<h2>${html(note.labels?.quiz || '연습 문제')}</h2><ol>${note.quiz.map(item => `<li>${html(item.q)}${item.choices.length ? `<ol class="choices">${item.choices.map(choice => `<li>${html(choice)}</li>`).join('')}</ol>` : '<div class="blank"></div>'}</li>`).join('')}</ol>
     <section class="answers"><h2>정답과 해설</h2><ol>${note.quiz.map(item => `<li><b>${html(item.answer)}</b> — ${html(item.explain)}</li>`).join('')}</ol></section>` : '';
   const dday = note.dday ? `<span class="dday">${html(note.dday.label)} · ${html(note.dday.date)} (D${daysLeft(note.dday.date) >= 0 ? '-' : '+'}${Math.abs(daysLeft(note.dday.date))})</span>` : '';
   const page = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${html(note.title)} · HAI 스터디 노트</title><style>
@@ -99,4 +99,22 @@ export function grade(item: QuizItem, given: string) {
   const [na, ng] = [number(item.answer), number(given)];
   if (!item.choices.length && na !== null && ng !== null && Math.abs(na - ng) < 1e-9) return true;
   return !item.choices.length && a.length > 1 && (a.includes(g) && g.length >= Math.ceil(a.length * 0.6));
+}
+
+/** The study note as markdown, for the answer sheet (전체 답변 보기) and copying. */
+export function studyMarkdown(note: StudyNote) {
+  const out = [`**${note.title}**${note.goal ? ` — ${note.goal}` : ''}`];
+  if (note.level) out.push(`수준: ${note.level}`);
+  if (note.dday) out.push(`${note.dday.label}: ${note.dday.date} (D${daysLeft(note.dday.date) >= 0 ? '-' : '+'}${Math.abs(daysLeft(note.dday.date))})`);
+  const cell = (text: string) => (text || '·').replace(/\|/g, '/');
+  if (note.timetable) {
+    out.push('', `### ${note.labels?.timetable || '시간표'}`, `| 시간 | ${note.timetable.days.map(cell).join(' | ')} |`, `|${'---|'.repeat(note.timetable.days.length + 1)}`,
+      ...note.timetable.rows.map(row => `| ${cell(row.time)} | ${row.cells.map(cell).join(' | ')} |`));
+  }
+  if (note.strategy.length) out.push('', `### ${note.labels?.strategy || '학습 전략'}`, ...note.strategy.map((item, index) => `${index + 1}. **${item.title}**: ${item.detail}`));
+  if (note.books.length) out.push('', `### ${note.labels?.books || '문제집'}`, ...note.books.map(item => `- **[${item.level}] ${item.name}**${item.check ? ' (확인 필요)' : ''}: ${item.why}`));
+  if (note.quiz?.length) {
+    out.push('', `### ${note.labels?.quiz || '연습 문제'}`, ...note.quiz.map((item, index) => `${index + 1}. ${item.q}${item.choices.length ? `  \n   ${item.choices.map((choice, n) => `${'①②③④⑤'[n]} ${choice}`).join('  ')}` : ''}`));
+  }
+  return out.join('\n');
 }

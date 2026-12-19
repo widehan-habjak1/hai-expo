@@ -518,11 +518,16 @@ SCHOOL_PLAN = ('너는 HAI 의 스쿨 에이전트다. 사용자의 학습 요�
                '"books":[{"level":"기본|중급|심화","name":"한국에서 실제로 널리 쓰이는 문제집·교재 이름","why":"한 줄","check":확실하지 않으면 true}] '
                '(level 은 그 책의 실제 난이도: 예) 수학 개념원리·RPM 은 기본, 쎈·일품 은 중급, 블랙라벨·고쟁이 는 심화. 기본·중급·심화를 하나씩 고른다) '
                '문제집이 맞는 과목일 때만 2~3개, 아니면 [],'
-               '"dday": 시험·마감 날짜가 언급되면 {"date":"YYYY-MM-DD","label":"이름"}, 없으면 null}')
+               '"dday": 시험·마감 날짜가 언급되면 {"date":"YYYY-MM-DD","label":"이름"}, 없으면 null,'
+               '"want":{"timetable":bool,"strategy":bool,"books":bool,"quiz":bool} — 사용자가 실제로 원한 것만 true. 계획표·일정만 원하면 '
+               'timetable 만 true, 문제·퀴즈·테스트를 원할 때만 quiz true, 교재·문제집 추천을 원할 때만 books true, 공부법·전략·팁을 원할 때만 '
+               'strategy true (아무것도 분명하지 않으면 가장 알맞은 하나만),'
+               '"labels":{"timetable":"요청에 맞는 짧은 이름(예: Day별 일정, 주간 시간표, 하루 루틴)","strategy":"(예: 공부 방법, 실천 팁)",'
+               '"books":"(예: 추천 교재)","quiz":"(예: 단어 테스트, 확인 문제)"} — 각 8글자 이내}')
 SCHOOL_QUIZ = ('너는 HAI 의 스쿨 에이전트다. 요청한 과목·주제로 사용자 수준에 맞는 연습 문제 4개를 낸다(쉬운 것부터). '
                '객관식은 choices 4개, 단답형은 choices []. answer 는 객관식이면 정답 보기 문장 그대로, 단답형이면 짧은 답(숫자·단어). '
                '문제는 과목 내용 자체를 묻는다(예: IELTS 면 실제 시험 유형의 영어 어휘·독해·문법, 수학이면 계산·개념). 계획표·일정·날짜·공부 시간에 '
-               '대한 문제는 절대 내지 않는다. 과목·주제가 없는 요청(일정 정리 등)이면 빈 배열. JSON 만: {"quiz":[{"q":"문제","choices":["..."],"answer":"...","explain":"해설 한두 문장"}]}')
+               '대한 문제는 절대 내지 않는다. 사용자가 문제·퀴즈·테스트·연습을 원하지 않았거나 과목·주제가 없는 요청(계획표·일정 정리 등)이면 빈 배열. JSON 만: {"quiz":[{"q":"문제","choices":["..."],"answer":"...","explain":"해설 한두 문장"}]}')
 
 
 def _clip(value, size):
@@ -550,7 +555,15 @@ def study_notebook(raw):
     dday = raw.get('dday') if isinstance(raw.get('dday'), dict) else None
     if dday and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(dday.get('date', ''))):
         dday = None
-    return {'title': _clip(raw.get('title'), 60) or '스터디 노트', 'level': _clip(raw.get('level'), 120), 'goal': _clip(raw.get('goal'), 120),
+    want = raw.get('want') if isinstance(raw.get('want'), dict) else {}
+    if any(want.get(key) for key in ('timetable', 'strategy', 'books', 'quiz')):  # only the parts the visitor asked for
+        timetable = timetable if want.get('timetable') else None
+        strategy = strategy if want.get('strategy') or not (timetable or want.get('books') or want.get('quiz')) else []
+        books = books if want.get('books') else []
+    labels = raw.get('labels') if isinstance(raw.get('labels'), dict) else {}
+    return {'labels': {key: _clip(labels.get(key), 12) for key in ('timetable', 'strategy', 'books', 'quiz') if _clip(labels.get(key), 12)},
+            'wants_quiz': bool(want.get('quiz')) or not any(want.get(key) for key in ('timetable', 'strategy', 'books', 'quiz')),
+            'title': _clip(raw.get('title'), 60) or '스터디 노트', 'level': _clip(raw.get('level'), 120), 'goal': _clip(raw.get('goal'), 120),
             'timetable': timetable, 'strategy': strategy, 'books': books,
             'dday': {'date': dday['date'], 'label': _clip(dday.get('label'), 30) or '시험'} if dday else None, 'quiz': None}
 
@@ -573,14 +586,14 @@ def study_markdown(note):
         out.append(f"{note['dday']['label']}: {note['dday']['date']}")
     if note['timetable']:
         days = note['timetable']['days']
-        out += ['', '### 시간표', '| 시간 | ' + ' | '.join(days) + ' |', '|' + '---|' * (len(days) + 1)]
+        out += ['', f"### {note['labels'].get('timetable', '시간표')}", '| 시간 | ' + ' | '.join(days) + ' |', '|' + '---|' * (len(days) + 1)]
         out += ['| ' + row['time'] + ' | ' + ' | '.join(cell or '·' for cell in row['cells']) + ' |' for row in note['timetable']['rows']]
     if note['strategy']:
-        out += ['', '### 학습 전략'] + [f"{index}. **{item['title']}**: {item['detail']}" for index, item in enumerate(note['strategy'], 1)]
+        out += ['', f"### {note['labels'].get('strategy', '학습 전략')}"] + [f"{index}. **{item['title']}**: {item['detail']}" for index, item in enumerate(note['strategy'], 1)]
     if note['books']:
-        out += ['', '### 문제집'] + [f"- **[{item['level']}] {item['name']}**{' (확인 필요)' if item['check'] else ''}: {item['why']}" for item in note['books']]
+        out += ['', f"### {note['labels'].get('books', '문제집')}"] + [f"- **[{item['level']}] {item['name']}**{' (확인 필요)' if item['check'] else ''}: {item['why']}" for item in note['books']]
     if note.get('quiz'):
-        out += ['', '### 연습 문제'] + [f"{index}. {item['q']}" for index, item in enumerate(note['quiz'], 1)]
+        out += ['', f"### {note['labels'].get('quiz', '연습 문제')}"] + [f"{index}. {item['q']}" for index, item in enumerate(note['quiz'], 1)]
     return '\n'.join(out)
 
 
@@ -593,10 +606,14 @@ async def school_agent(task, message, memory, live, emit):
     quiz_job = asyncio.create_task(complete(SCHOOL_QUIZ, data, json_mode=True, max_tokens=1200))
     try:
         note = study_notebook(_json(await complete(SCHOOL_PLAN, data, json_mode=True, max_tokens=1600)))
+        if not note.pop('wants_quiz'):  # the visitor didn't ask for questions: no 연습 문제 section at all
+            quiz_job.cancel()
+            note['quiz'] = []
         live.study('school', note)
         live.set('school', 'working', '스터디 노트를 채우는 중' + (' · 연습 문제 출제 중' if not quiz_job.done() else ''))
         await emit()
-        note['quiz'] = study_quiz(_json(await quiz_job))
+        if note['quiz'] is None:
+            note['quiz'] = study_quiz(_json(await quiz_job))
     finally:
         quiz_job.cancel()
     live.seq += 1
@@ -916,6 +933,11 @@ async def turn(message, memory, history, LIVE, emit, attached=None):
                 text = await complete(SPECIALIST_PROMPTS[agent] + f' 오늘은 {today()} 이다. ' + WORK_FORMAT,
                                       json.dumps({'task': job['task'], 'request': message, 'memory': memory}, ensure_ascii=False))
                 sources = []
+            for step in LIVE.mission['steps']:  # the agent's full result, for the answer sheet (전체 답변 보기)
+                if step['agent'] == agent and not step.get('final'):
+                    step['result'] = text[:9000]
+                    if sources:
+                        step['sources'] = [{'title': str(item.get('title', ''))[:120], 'url': item['url']} for item in sources[:8] if item.get('url')]
             LIVE.set(agent, 'completed', f'출처 {len(sources)}개 확인' if agent == 'research' else '결과 전달 완료')
             LIVE.event('agent.completed', agent, AGENTS[agent]['name'], 'green')
             LIVE.runs.append({'agent': agent, 'ok': True, 'seconds': round(time.time() - started, 1)})

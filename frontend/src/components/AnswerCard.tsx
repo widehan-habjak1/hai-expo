@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { digest } from '../lib/answer-digest';
+import type { Step } from '../lib/live';
+import AnswerResults, { hasResult, resultsText } from './AnswerResults';
 import './AnswerCard.css';
 
 const SHOWN = 4;
 
 /** 미션 레일의 답변: 긴 문단 대신 요약 한 줄 + 번호 카드, 전체 답변은 읽기 창에서. */
-export default function AnswerCard({ text, route, prompt, accent }: { text: string; route: string; prompt?: string; accent: string }) {
+export default function AnswerCard({ text, route, prompt, accent, work = [] }: { text: string; route: string; prompt?: string; accent: string; work?: Step[] }) {
   const view = useMemo(() => digest(text), [text]);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -20,9 +22,11 @@ export default function AnswerCard({ text, route, prompt, accent }: { text: stri
     return () => window.removeEventListener('keydown', close);
   }, [open]);
   const extra = view.points.length - SHOWN;
-  const minutes = Math.max(1, Math.round(text.length / 700));
+  const extras = work.filter(hasResult);
+  const full = useMemo(() => (extras.length ? `${text}\n\n---\n\n${resultsText(extras)}` : text), [text, extras]);
+  const minutes = Math.max(1, Math.round(full.length / 700));
   async function copy() {
-    try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(full); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { setCopied(false); }
   }
   return <section className="ans" style={{ '--ans-accent': accent } as CSSProperties}>
     <header className="ans-head">
@@ -39,7 +43,7 @@ export default function AnswerCard({ text, route, prompt, accent }: { text: stri
     </ol>}
     {extra > 0 && <p className="ans-more">+{extra}개 항목은 전체 답변에서</p>}
     <footer className="ans-actions">
-      <button type="button" className="ans-open" onClick={() => setOpen(true)}>전체 답변 보기 ↗</button>
+      <button type="button" className="ans-open" onClick={() => setOpen(true)}>{extras.length ? '전체 답변 · 에이전트 결과 보기 ↗' : '전체 답변 보기 ↗'}</button>
       <button type="button" className="ans-copy" onClick={() => void copy()}>{copied ? '복사됨 ✓' : '복사'}</button>
     </footer>
     {open && createPortal(<div className="hai-v2 ans-sheet-backdrop" role="presentation" onClick={() => setOpen(false)}>
@@ -55,6 +59,7 @@ export default function AnswerCard({ text, route, prompt, accent }: { text: stri
         <div className="ans-sheet-body ans-markdown">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: props => <a {...props} target="_blank" rel="noreferrer" /> }}>{text}</ReactMarkdown>
         </div>
+        <AnswerResults work={extras} />
       </article>
     </div>, document.body)}
   </section>;

@@ -21,12 +21,16 @@ export type CodeProject = { title: string; summary: string; name: string; kind: 
 /** The school agent's study note, shown in its in-page notebook. quiz is null until the questions arrive. */
 export type QuizItem = { q: string; choices: string[]; answer: string; explain: string };
 export type StudyNote = {
+  /** section names chosen for this request ("Day별 일정", "단어 테스트"…); missing → the default name */
+  labels?: Partial<Record<'timetable' | 'strategy' | 'books' | 'quiz', string>>;
   title: string; level: string; goal: string; dday: { date: string; label: string } | null;
   timetable: { days: string[]; rows: { time: string; cells: string[] }[] } | null;
   strategy: { title: string; detail: string }[]; books: { level: '기본' | '중급' | '심화'; name: string; why: string; check: boolean }[];
   quiz: QuizItem[] | null;
 };
-export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[]; code?: CodeProject; study?: StudyNote };
+export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[]; code?: CodeProject; study?: StudyNote;
+  /** the agent's full result (markdown) and the sources it used, for the answer sheet */
+  result?: string; sources?: { title: string; url: string }[] };
 export type Mission = { prompt: string; started: number; memo?: string; notes?: string; files?: { name: string; kind: 'image' | 'text' | 'pdf' }[]; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
   /** true: agents really work in this Mac's Chrome/VS Code, so the page doesn't replay browsing in its own mini browser */
   desk?: boolean };

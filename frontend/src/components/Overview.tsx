@@ -292,7 +292,7 @@ function PastTurn({ mission, thumbs }: { mission: Mission; thumbs: Record<string
     <UserMessage mission={mission} thumbs={thumbs} time={clockShort(mission.started)} />
     {work.map(step => <AgentMessage key={step.agent} step={step} desk={!!mission.desk} busy={false} time="" />)}
     {mission.answer && <Message avatar={HAI_AVATAR} time="">
-      <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
+      <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff" work={work}
         route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => work.find(step => step.agent === id)?.title ?? id).join(' · ')}` : 'HAI 코어'} />
       {!!mission.results?.length && <Results results={mission.results} />}
     </Message>}
@@ -354,7 +354,7 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
         </Message>
         {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} busy={busy} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
         {mission.answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
-          <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
+          <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff" work={work}
             route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => byId(id)?.name ?? id).join(' · ')}` : 'HAI 코어'} />
           {!!mission.results?.length && <Results results={mission.results} />}
         </Message> : busy && steps[steps.length - 1]?.state === 'working' && <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time="">

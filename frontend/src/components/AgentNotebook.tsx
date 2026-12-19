@@ -103,7 +103,7 @@ export default function AgentNotebook({ note, live, fresh = live, color }: { not
     </header>
     <div className="anb-tabs" role="tablist">
       {sections.map(section => <button key={section} type="button" role="tab" aria-selected={tab === section} disabled={playing} onClick={() => setTab(section)}>
-        {NAMES[section]}
+        {note.labels?.[section] || NAMES[section]}
         {section === 'quiz' && note.quiz === null ? <em className="anb-spin" aria-label="출제 중" />
           : <span>{section === 'timetable' ? note.timetable?.rows.length : section === 'quiz' ? quiz.length : note[section].length}</span>}
       </button>)}
