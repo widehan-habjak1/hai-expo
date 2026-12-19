@@ -8,9 +8,9 @@ import './AgentCommand.css';
 
 const tools: Record<string, string[]> = {
   core: ['요청 이해 · 에이전트 선택', '결과 검증 · 종합', '대화 메모리 갱신'],
-  research: ['웹 검색 (OpenAI)', '출처 링크 정리'],
-  school: ['연습 문제 생성', '공부 계획 · 시간표 초안'],
-  developer: ['코드 예시 작성', '버그 분석 · 설계 검토'],
+  research: ['2~3회 심층 웹 검색 (Chrome 에서 직접 검색)', '출처 비교 · 비교표 리포트', '찾은 내용으로 브레인스토밍'],
+  school: ['학교 시간표 · 주간 공부 계획표', '실력 맞춤 학습 전략', '난이도별 문제집 추천', '연습 문제 · 채점 · D-day 계획'],
+  developer: ['GitHub 저장소 읽고 요약 · 리뷰', '실시간 코딩 (~/HAI-Workspace 새 폴더)', '코드 예시 · 설계 검토'],
   business: ['시장 · 수익 분석', '실행 계획 수립'],
   personal: ['하루 일정 제안', '우선순위 · 루틴 정리'],
 };

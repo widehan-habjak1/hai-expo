@@ -4,7 +4,14 @@ import QuartzCore
 // HAI Expo Cursors (한국어): a click-through overlay that draws one labelled cursor per HAI agent that is really working.
 // It never moves the user's mouse and never clicks; every movement follows a new backend event.
 
-struct AgentState: Decodable { let id: String; let name: String; let state: String; let detail: String; let moves: Int }
+/// `app` / `target`: the real desktop window the agent is working in (Chrome, Code, Finder); target is [x, y, w, h] in points.
+struct AgentState: Decodable {
+    let id: String; let name: String; let state: String; let detail: String; let moves: Int
+    let app: String?; let target: [Double]?
+    /// pointer: "text" while the agent types (I-beam). at: exact screen point [x, y] of what it is about to click/type in.
+    /// clicks: counter; each step is one click ripple where the cursor is.
+    let pointer: String?; let at: [Double]?; let clicks: Int?
+}
 struct PanelItem: Decodable { let primary: String; let secondary: String }
 /// One agent's real work product: research sources, a study timetable, GitHub files under review, plan items.
 struct Panel: Decodable { let agent: String; let title: String; let items: [PanelItem]; let seq: Int }
@@ -47,8 +54,26 @@ func arrowPath() -> CGPath {
     return p
 }
 
+/// Text cursor (I-beam), centred on (0, 0) so it sits right where the agent types.
+func beamPath() -> CGPath {
+    let p = CGMutablePath()
+    let pts: [(CGFloat, CGFloat)] = [(-5, -11), (5, -11), (5, -8.6), (1.3, -8.6), (1.3, 8.6), (5, 8.6), (5, 11), (-5, 11),
+                                     (-5, 8.6), (-1.3, 8.6), (-1.3, -8.6), (-5, -8.6)]
+    p.move(to: CGPoint(x: pts[0].0, y: pts[0].1))
+    for (x, y) in pts.dropFirst() { p.addLine(to: CGPoint(x: x, y: y)) }
+    p.closeSubpath()
+    return p
+}
+
 final class CursorLayer: CALayer {
     let arrow = CAShapeLayer()
+    let beam = CAShapeLayer()
+    var typing = false
+    var typeOrigin = CGPoint.zero
+    var typed: CGFloat = 0
+    var line: CGFloat = 0
+    var at: CGPoint?
+    var clicks = -1
     let pill = CALayer()
     let text = CATextLayer()
     var moves = -1
@@ -79,9 +104,20 @@ final class CursorLayer: CALayer {
         text.foregroundColor = NSColor(srgbRed: 0.03, green: 0.05, blue: 0.09, alpha: 1).cgColor
         text.contentsScale = scale
         text.truncationMode = .end
+        beam.path = beamPath()
+        beam.fillColor = tint.cgColor
+        beam.strokeColor = NSColor.white.cgColor
+        beam.lineWidth = 1.4
+        beam.lineJoin = .round
+        beam.shadowColor = NSColor.black.cgColor
+        beam.shadowOpacity = 0.45
+        beam.shadowRadius = 4
+        beam.shadowOffset = CGSize(width: 0, height: 2)
+        beam.isHidden = true
         pill.addSublayer(text)
         addSublayer(pill)
         addSublayer(arrow)
+        addSublayer(beam)
         bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
     }
     override init(layer: Any) { super.init(layer: layer) }
@@ -95,6 +131,42 @@ final class CursorLayer: CALayer {
         pill.frame = CGRect(x: 14, y: 24, width: width, height: 24)
         text.frame = CGRect(x: 12, y: 4, width: width - 24, height: 17)
         text.string = value
+        CATransaction.commit()
+    }
+
+    /// Arrow ⇄ I-beam. Typing starts a caret walk from where the cursor is.
+    func setTyping(_ on: Bool) {
+        guard on != typing else { return }
+        typing = on
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        arrow.isHidden = on
+        beam.isHidden = !on
+        CATransaction.commit()
+        if on {
+            typeOrigin = position
+            typed = 0
+            line = 0
+            hover(false)
+            let blink = CABasicAnimation(keyPath: "opacity")
+            blink.fromValue = 1
+            blink.toValue = 0.35
+            blink.duration = 0.5
+            blink.autoreverses = true
+            blink.repeatCount = .infinity
+            beam.add(blink, forKey: "blink")
+        } else {
+            beam.removeAnimation(forKey: "blink")
+        }
+    }
+
+    /// While typing, the I-beam walks right like a caret and wraps to the next line.
+    func typeStep() {
+        typed += CGFloat.random(in: 3...7)
+        if typed > 150 { typed = 0; line = (line + 1).truncatingRemainder(dividingBy: 6) }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.3)
+        position = CGPoint(x: typeOrigin.x + typed, y: typeOrigin.y + line * 18)
         CATransaction.commit()
     }
 
@@ -208,6 +280,35 @@ final class Overlay: NSObject, NSApplicationDelegate {
         }.resume()
     }
 
+    var wandered: [String: Date] = [:]
+
+    /// Frame (top-left origin, points) of the frontmost on-screen window owned by `owner`.
+    func windowRect(owner: String) -> CGRect? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return nil }
+        for info in list where (info[kCGWindowOwnerName as String] as? String) == owner && (info[kCGWindowLayer as String] as? Int) == 0 {
+            if let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.width > 200, rect.height > 150 {
+                return rect
+            }
+        }
+        return nil
+    }
+
+    /// Where the agent's cursor works: inside its real window if it has one, else its corner of the stage.
+    func area(_ agent: AgentState) -> CGRect {
+        var rect: CGRect?
+        if let t = agent.target, t.count == 4 { rect = CGRect(x: t[0], y: t[1], width: t[2], height: t[3]) }
+        else if let app = agent.app { rect = windowRect(owner: app) }
+        if let r = rect { return CGRect(x: r.minX + 40, y: r.minY + 90, width: max(40, r.width - 80), height: max(40, r.height - 130)) }
+        let f = region(agent.id)
+        return CGRect(x: f.minX * size.width, y: f.minY * size.height, width: f.width * size.width, height: f.height * size.height)
+    }
+
+    func spot(in rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.minX + CGFloat.random(in: 0...rect.width), y: rect.minY + CGFloat.random(in: 0...rect.height))
+    }
+
     func point(in rect: CGRect) -> CGPoint {
         CGPoint(x: (rect.minX + CGFloat.random(in: 0...rect.width)) * size.width,
                 y: (rect.minY + CGFloat.random(in: 0...rect.height)) * size.height)
@@ -239,11 +340,45 @@ final class Overlay: NSObject, NSApplicationDelegate {
             }()
             let status = live ? agent.detail : (agent.state == "completed" ? "완료 ✓" : "중단됨")
             layer.label("\(agent.name) · \(status)")
-            layer.hover(live)
+            let typing = live && agent.pointer == "text"
+            let wasTyping = layer.typing
+            layer.setTyping(typing)
+            layer.hover(live && !typing)
             let touring = !(tours[agent.id] ?? []).isEmpty
-            if layer.moves != agent.moves && !touring {
+            let exact = agent.at.flatMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
+            if let clicks = agent.clicks {  // a real click by the agent: ripple where its cursor landed
+                if layer.clicks >= 0 && clicks != layer.clicks { layer.pulse(in: root, at: layer.position, tint: color(agent.id)) }
+                layer.clicks = clicks
+            }
+            if let point = exact, !typing {
                 layer.moves = agent.moves
-                layer.glide(to: point(in: region(agent.id)))
+                if layer.at != point {
+                    layer.at = point
+                    layer.glide(to: point, duration: 0.8)
+                    wandered[agent.id] = Date()
+                }
+            } else if typing {
+                layer.moves = agent.moves
+                if wasTyping { layer.typeStep() }
+                else if exact == nil {  // typing in an editor window: start at a spot in its upper half
+                    let rect = area(agent)
+                    let start = CGPoint(x: rect.minX + rect.width * 0.1, y: rect.minY + rect.height * CGFloat.random(in: 0.1...0.4))
+                    layer.glide(to: start, duration: 0.8)
+                    layer.typeOrigin = start
+                }
+            } else if layer.moves != agent.moves && !touring {
+                layer.moves = agent.moves
+                layer.glide(to: spot(in: area(agent)))
+                wandered[agent.id] = Date()
+            } else if live && !touring && agent.app != nil && exact == nil && Date().timeIntervalSince(wandered[agent.id] ?? .distantPast) > 2.4 {
+                // keeps working inside its window: move, then a click ripple where it lands
+                let target = spot(in: area(agent))
+                layer.glide(to: target, duration: 0.9)
+                wandered[agent.id] = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    guard let self = self else { return }
+                    layer.pulse(in: self.root, at: target, tint: color(agent.id))
+                }
             }
             layer.state = agent.state
         }

@@ -5,11 +5,13 @@ import { useSyncExternalStore } from 'react';
 export type Visual = 'idle' | 'thinking' | 'working' | 'completed' | 'error';
 export type Tone = 'subtle' | 'blue' | 'cyan' | 'amber' | 'green' | 'red';
 export type Agent = {
-  id: string; name: string; role: string; description: string; state: Visual; detail: string; task: string;
+  id: string; name: string; role: string; description: string; state: Visual; detail: string; task: string; pointer?: 'arrow' | 'text';
   runs: number; ok: number; avg_seconds: number | null;
 };
-export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean };
-export type Mission = { prompt: string; started: number; intent?: string; steps: Step[]; answer?: string; agents?: string[] };
+/** Something an agent really did on the expo Mac: a search, a page it opened, a file or folder it wrote, a document. */
+export type Output = { kind: 'search' | 'url' | 'file' | 'folder' | 'doc'; label: string; href?: string | null; open?: string | null };
+export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[] };
+export type Mission = { prompt: string; started: number; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean };
 export type EventRow = { id: string; at: number; name: string; agent: string; detail: string; tone: Tone };
 export type Memory = { id: string; text: string; at: number };
 export type State = {
@@ -112,13 +114,27 @@ export function useLive() {
 }
 
 /** Send one request; the NDJSON stream pushes every real state change into the store. */
+let controller: AbortController | null = null;
+
+/** 멈추기: ask the local backend to cancel the turn (agents stop at their next step). Where it cannot
+ *  (Vercel, or no answer within a few seconds), just stop listening to the stream. */
+export async function stop() {
+  const current = controller;
+  if (!current) return;
+  const result = await fetch('/api/stop', { method: 'POST' }).then(response => response.json()).catch(() => ({ ok: false }));
+  if (!result.ok) current.abort();
+  else window.setTimeout(() => { if (controller === current) current.abort(); }, 6000);
+}
+
 export async function ask(message: string, retried = false): Promise<string | null> {
   error = '';
   busy = true;
   publish();
   let runs: ServerState['runs'] = [];
+  const own = controller = new AbortController();
   try {
     const response = await fetch('/api/chat', {
+      signal: own.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Expo-Code': localStorage.getItem(CODE) ?? '' },
       body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: saved.history.slice(-8) }),
@@ -160,9 +176,21 @@ export async function ask(message: string, retried = false): Promise<string | nu
     persist();
     return answer;
   } catch (err) {
+    if (own.signal.aborted) {  // stopped without the backend's help: show it as stopped, not as a failure
+      const mission = server?.mission ?? saved.mission;
+      if (mission) {
+        const stopped: Mission = { ...mission, stopped: true, answer: mission.answer ?? '⏹ 요청에 따라 작업을 멈췄어요.',
+          steps: mission.steps.map(step => step.state === 'completed' ? step : { ...step, state: 'error' as const }) };
+        saved.mission = stopped;
+        if (server) server = { ...server, mission: stopped };
+        persist();
+      }
+      return null;
+    }
     error = err instanceof Error ? err.message : '요청을 보내지 못했습니다.';
     return null;
   } finally {
+    if (controller === own) controller = null;
     busy = false;
     if (server) server = { ...server, busy: false };
     publish();
@@ -179,3 +207,9 @@ export async function reset() {
 }
 
 export const clock = (at: number) => new Date(at * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+/** Show an agent's result (report page, study plan, code folder) on this Mac again. Paths are inside ~/HAI-Workspace. */
+export async function openResult(path: string) {
+  const response = await fetch('/api/desk/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+  return response.ok;
+}

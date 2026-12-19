@@ -53,7 +53,7 @@ export default function AgentLayer({ agents, busy }: { agents: Agent[]; busy: bo
           <span className="v3-chip v3-chip-light"><i aria-hidden="true" /><span>{LABEL[agent.state]}{agent.detail ? ` · ${agent.detail}` : ''}</span></span>
           <span className="v3-progress" aria-hidden="true"><b style={{ width: `${progress[agent.state]}%` }} /></span>
         </article>
-        {agent.state !== 'error' && <span className="v3-cursor" aria-hidden="true">
+        {agent.state !== 'error' && <span className="v3-cursor" data-pointer={agent.pointer === 'text' ? 'text' : undefined} aria-hidden="true">
           <span className="v3-cursor-move">
             <i className="v3-cursor-arrow" />
             <b>{agent.name}</b>

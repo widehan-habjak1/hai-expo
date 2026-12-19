@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
-import { COLORS, LABEL, SHORT, ask, isLive, reset, useLive } from '../lib/live';
-import type { Agent, EventRow, Mission, Step, Visual } from '../lib/live';
+import { COLORS, LABEL, SHORT, ask, isLive, openResult, reset, stop, useLive } from '../lib/live';
+import type { Agent, EventRow, Mission, Output, Step, Visual } from '../lib/live';
 import AgentLayer from './AgentLayer';
 import AnswerCard from './AnswerCard';
 import type { Tab } from './Chrome';
@@ -124,11 +124,13 @@ type Recognition = { lang: string; interimResults: boolean; start: () => void; s
 const Speech = (window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }).SpeechRecognition
   ?? (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
 
-function Composer({ variant, draft, setDraft, send, input, disabled, placeholder, children }: {
+function Composer({ variant, draft, setDraft, send, input, disabled, placeholder, children, busy = false }: {
   variant: 'hero' | 'dock'; draft: string; setDraft: (value: string) => void; send: (text?: string) => Promise<void>;
-  input: RefObject<HTMLTextAreaElement | null>; disabled: boolean; placeholder: string; children?: ReactNode;
+  input: RefObject<HTMLTextAreaElement | null>; disabled: boolean; placeholder: string; children?: ReactNode; busy?: boolean;
 }) {
   const [listening, setListening] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => { if (!busy) setStopping(false); }, [busy]);
   const recognition = useRef<Recognition | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -157,7 +159,11 @@ function Composer({ variant, draft, setDraft, send, input, disabled, placeholder
   const sendButton = <button type="submit" className="v3-send" disabled={!canSend} aria-label="보내기">
     <img src={asset(variant === 'hero' ? 'icon-send.svg' : 'icon-send-disabled.svg')} width={variant === 'hero' ? 44 : 40} height={variant === 'hero' ? 44 : 40} alt="" />
   </button>;
-  if (variant === 'dock') return <form className="v3-dock" data-busy={disabled || undefined} onSubmit={submit}>{field}{sendButton}</form>;
+  const stopButton = <button type="button" className="v3-stop" disabled={stopping} aria-label="에이전트 작업 멈추기"
+    onClick={() => { setStopping(true); void stop(); }}>
+    <i aria-hidden="true" />{stopping ? '멈추는 중…' : '멈추기'}
+  </button>;
+  if (variant === 'dock') return <form className="v3-dock" data-busy={disabled || undefined} onSubmit={submit}>{field}{busy ? stopButton : sendButton}</form>;
   return <form className="v3-composer" onSubmit={submit}>
     {field}
     <div className="v3-tools">
@@ -185,7 +191,7 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
   const done = steps.filter(step => step.state === 'completed').length;
   const percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
   const failed = steps.some(step => step.state === 'error');
-  const visual: Visual = mission.answer ? 'completed' : failed && !busy ? 'error' : busy ? 'working' : 'completed';
+  const visual: Visual = mission.stopped ? 'error' : mission.answer ? 'completed' : failed && !busy ? 'error' : busy ? 'working' : 'completed';
   const ours = events.filter(event => event.at >= mission.started - 1);
   const at = (name: string, agent?: string) => {
     const hit = [...ours].reverse().find(event => event.name === name && (!agent || event.agent === agent));
@@ -204,7 +210,7 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
       <header className="v3-mission">
         <small>현재 미션</small>
         <h1>{mission.intent ?? mission.prompt}</h1>
-        <span className="v3-chip v3-chip-light" data-tone={visual === 'working' ? 'core' : visual === 'error' ? 'red' : 'green'}><i aria-hidden="true" />{LABEL[visual]}</span>
+        <span className="v3-chip v3-chip-light" data-tone={visual === 'working' ? 'core' : visual === 'error' ? 'red' : 'green'}><i aria-hidden="true" />{mission.stopped ? '멈춤' : LABEL[visual]}</span>
       </header>
       <div className="v3-transcript" ref={scroller}>
         <Message avatar={<span className="v3-avatar-me">나</span>} time="00:00">
@@ -223,6 +229,7 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
         {mission.answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
           <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff"
             route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => byId(id)?.name ?? id).join(' · ')}` : 'HAI 코어'} />
+          {!!mission.results?.length && <Results results={mission.results} />}
         </Message> : busy && steps[steps.length - 1]?.state === 'working' && <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time="">
           <p className="v3-said">{core?.detail || '결과를 검증하고 종합하는 중'}</p><Typing color={COLORS.core} />
         </Message>}
@@ -230,8 +237,8 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
     </div>
 
     <Timeline steps={steps} agents={agents} percent={percent} done={done} />
-    <Composer variant="dock" draft={draft} setDraft={setDraft} send={send} input={input} disabled={busy}
-      placeholder={busy ? '에이전트가 작업 중이에요 · 끝나면 이어서 물어볼 수 있어요' : '이어서 물어보기…  (Enter 로 보내기)'} />
+    <Composer variant="dock" draft={draft} setDraft={setDraft} send={send} input={input} disabled={busy} busy={busy}
+      placeholder={busy ? '에이전트가 작업 중이에요 · 언제든 멈출 수 있어요' : '이어서 물어보기…  (Enter 로 보내기)'} />
 
     <nav className="v3-side" aria-label="보조 메뉴">
       {([['memory', '대화 메모리'], ['events', '이벤트'], ['more', '더 보기']] as const).map(([id, label]) =>
@@ -257,9 +264,26 @@ function Message({ avatar, time, children }: { avatar: ReactNode; time: string; 
   return <article className="v3-msg">{avatar}<div className="v3-msg-body">{children}</div><time>{time}</time></article>;
 }
 
+const RESULT_LABEL: Partial<Record<Output['kind'], string>> = { doc: '결과 페이지 열기', folder: '프로젝트 폴더 열기' };
+
+/** Under HAI's short answer: buttons that bring each agent's full result page back to the front. */
+function Results({ results }: { results: Output[] }) {
+  const [opened, setOpened] = useState<string | null>(null);
+  const open = async (path: string) => { if (await openResult(path)) { setOpened(path); window.setTimeout(() => setOpened(null), 1600); } };
+  return <div className="v3-results" aria-label="에이전트 결과 페이지">
+    <p>👉 자세한 내용은 <b>에이전트의 결과 페이지</b>에서 확인하세요</p>
+    {results.map(result => <button key={result.open} type="button" data-kind={result.kind} onClick={() => void open(result.open!)}>
+      <i aria-hidden="true">{ICON[result.kind]}</i>
+      <span><b>{result.label}</b><small>{opened === result.open ? '✓ 열었어요' : RESULT_LABEL[result.kind] ?? '열기'} ↗</small></span>
+    </button>)}
+  </div>;
+}
+
 function Typing({ color }: { color: string }) {
   return <span className="v3-typing" style={{ '--agent': color } as CSSProperties} aria-label="작성 중"><i /><i /><i /></span>;
 }
+
+const ICON: Record<Output['kind'], string> = { search: '🔎', url: '🌐', file: '📄', folder: '📁', doc: '📊' };
 
 function AgentMessage({ step, agent, time }: { step: Step; agent?: Agent; time: string }) {
   const live = isLive(step.state);
@@ -267,6 +291,13 @@ function AgentMessage({ step, agent, time }: { step: Step; agent?: Agent; time: 
     <p className="v3-said" data-visual={step.state}>
       <strong>{agent?.name ?? step.title}</strong> · {step.task ?? LABEL[step.state]}
     </p>
+    {!!step.outputs?.length && <ul className="v3-outputs" aria-label="에이전트가 실제로 한 일">
+      {step.outputs.map((output, index) => <li key={index} data-kind={output.kind} style={{ '--i': index } as CSSProperties}>
+        <i aria-hidden="true">{ICON[output.kind]}</i>
+        {output.open ? <button type="button" onClick={() => void openResult(output.open!)} title="이 Mac 에서 다시 열기">{output.label}</button>
+          : output.href ? <a href={output.href} target="_blank" rel="noreferrer">{output.label}</a> : <span>{output.label}</span>}
+      </li>)}
+    </ul>}
     {live ? <><small className="v3-agent-detail">{agent?.detail || LABEL[step.state]}</small><Typing color={COLORS[step.agent]} /></>
       : <small className="v3-agent-detail" data-visual={step.state}>{step.state === 'completed' ? '✓ ' : ''}{agent?.detail && step.state === agent.state ? agent.detail : LABEL[step.state]}</small>}
   </Message>;
