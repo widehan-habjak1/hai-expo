@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
+import type { CSSProperties, DragEvent, FormEvent, ReactNode, RefObject } from 'react';
 import { COLORS, LABEL, SHORT, ask, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
 import type { Agent, EventRow, Mission, Output, Past, Step, Visual } from '../lib/live';
+import { ACCEPT, MAX_FILES, addFiles } from '../lib/attach';
+import type { Attachment } from '../lib/attach';
 import AgentBrowser from './AgentBrowser';
+import AgentEditor from './AgentEditor';
 import AgentLayer from './AgentLayer';
 import AnswerCard from './AnswerCard';
 import type { Tab } from './Chrome';
@@ -36,12 +39,12 @@ export default function Overview({ onTab, startHome = false }: { onTab: (tab: Ta
   const agents = state?.agents ?? [];
   const mode = mission && !home ? 'chat' : 'home';
 
-  async function send(text = draft) {
-    const message = text.trim();
+  async function send(text = draft, files: Attachment[] = []) {
+    const message = text.trim() || (files.length ? '첨부한 파일을 살펴보고 설명해 줘' : '');
     if (!message || busy || offline) return;
     setDraft('');
     setHome(false);
-    await ask(message);
+    await ask(message, files);
   }
   function github() {
     setDraft(GITHUB);
@@ -60,9 +63,9 @@ export default function Overview({ onTab, startHome = false }: { onTab: (tab: Ta
     {mode === 'home'
       ? <Home draft={draft} setDraft={setDraft} send={send} github={github} input={input} busy={busy} offline={offline} memories={state?.memories.length ?? 0}
           log={state?.log ?? []} onOpen={past => { openPast(past); setHome(false); }} />
-      : <Chat mission={mission!} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
+      : <Chat mission={mission!} thumbs={state?.thumbs ?? {}} agents={agents} events={state?.events ?? []} busy={busy} draft={draft} setDraft={setDraft} send={send} input={input}
           memories={state?.memories ?? []} onHome={() => setHome(true)} />}
-    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} browsing={mission && !mission.desk ? mission.steps.filter(step => step.browse?.length).map(step => step.agent) : []} />}
+    {mode === 'chat' && <AgentLayer agents={agents} busy={busy} browsing={mission ? mission.steps.filter(step => step.code || (!mission.desk && step.browse?.length)).map(step => step.agent) : []} />}
     {(error || (state && !state.ready)) && <p className="v3-error" role="alert">{error || 'OPENAI_API_KEY 가 설정되지 않았어요. .env 파일을 확인해 주세요.'}</p>}
   </section>;
 }
@@ -93,7 +96,7 @@ export function Nav({ busy, offline, agents, onTab, onReset, onHome, active = 'o
 /* ---------- 01 — Home ---------- */
 
 function Home({ draft, setDraft, send, github, input, busy, offline, memories, log, onOpen }: {
-  draft: string; setDraft: (value: string) => void; send: (text?: string) => Promise<void>; github: () => void;
+  draft: string; setDraft: (value: string) => void; send: (text?: string, files?: Attachment[]) => Promise<void>; github: () => void;
   input: RefObject<HTMLTextAreaElement | null>; busy: boolean; offline: boolean; memories: number;
   log: Past[]; onOpen: (past: Past) => void;
 }) {
@@ -105,7 +108,6 @@ function Home({ draft, setDraft, send, github, input, busy, offline, memories, l
     <p className="v3-sub">질문 하나면 충분해요. HAI 코어가 필요한 전문 에이전트를 불러<br />조사하고, 계획하고, 답을 깔끔하게 정리해 드려요.</p>
     <Composer variant="hero" draft={draft} setDraft={setDraft} send={send} input={input} disabled={busy || offline}
       placeholder="무엇을 도와드릴까요? 예) 이번 주 파이썬 공부 계획 세워 줘">
-      <button type="button" className="v3-tool v3-add" aria-label="새 질문" onClick={() => { setDraft(''); input.current?.focus(); }}>+</button>
       <span className="v3-tool" style={{ '--dot': COLORS.core } as CSSProperties}><i />자동 팀 구성</span>
       <span className="v3-tool" style={{ '--dot': COLORS.school } as CSSProperties}><i />대화 메모리 켜짐{memories ? ` · ${memories}` : ''}</span>
       <span className="v3-tool" style={{ '--dot': '#9aa8c4' } as CSSProperties}><i />한국어</span>
@@ -164,12 +166,18 @@ const Speech = (window as unknown as { SpeechRecognition?: new () => Recognition
   ?? (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
 
 export function Composer({ variant, draft, setDraft, send, input, disabled, placeholder, children, busy = false }: {
-  variant: 'hero' | 'dock'; draft: string; setDraft: (value: string) => void; send: (text?: string) => Promise<void>;
+  variant: 'hero' | 'dock'; draft: string; setDraft: (value: string) => void; send: (text?: string, files?: Attachment[]) => Promise<void>;
   input: RefObject<HTMLTextAreaElement | null>; disabled: boolean; placeholder: string; children?: ReactNode; busy?: boolean;
 }) {
   const [listening, setListening] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [problem, setProblem] = useState('');
+  const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!busy) setStopping(false); }, [busy]);
+  useEffect(() => { if (!problem) return; const timer = window.setTimeout(() => setProblem(''), 5000); return () => window.clearTimeout(timer); }, [problem]);
   const recognition = useRef<Recognition | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -178,8 +186,24 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); recognition.current?.stop(); };
   }, [input]);
-  const canSend = !disabled && !!draft.trim();
-  function submit(event: FormEvent) { event.preventDefault(); if (canSend) void send(); }
+  const canSend = !disabled && !reading && (!!draft.trim() || files.length > 0);
+  async function attach(list: Iterable<File>) {
+    const picked = [...list];
+    if (!picked.length) return;
+    setReading(true);
+    const result = await addFiles(files, picked);
+    setFiles(result.files);
+    setProblem(result.problem);
+    setReading(false);
+    input.current?.focus();
+  }
+  function go() {
+    if (!canSend) return;
+    const sending = files;
+    setFiles([]);
+    void send(undefined, sending);
+  }
+  function submit(event: FormEvent) { event.preventDefault(); go(); }
   function listen() {
     if (!Speech) return;
     if (listening) { recognition.current?.stop(); return; }
@@ -194,7 +218,8 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
   }
   const field = <textarea ref={input} rows={1} maxLength={4000} value={draft} aria-label="HAI 에게 요청하기" placeholder={placeholder} disabled={disabled && variant === 'dock'}
     onChange={event => setDraft(event.target.value)}
-    onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (canSend) void send(); } }} />;
+    onPaste={event => { const pasted = [...event.clipboardData.files]; if (pasted.length) { event.preventDefault(); void attach(pasted); } }}
+    onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); go(); } }} />;
   const sendButton = <button type="submit" className="v3-send" disabled={!canSend} aria-label="보내기">
     <svg viewBox="0 0 44 44" width="22" height="22" aria-hidden="true"><path d="M13 13.5L32 22L13 30.5L16.5 22L13 13.5Z" fill="currentColor" /></svg>
   </button>;
@@ -202,10 +227,34 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
     onClick={() => { setStopping(true); void stop(); }}>
     <i aria-hidden="true" />{stopping ? '멈추는 중…' : '멈추기'}
   </button>;
-  if (variant === 'dock') return <form className="v3-dock" data-busy={disabled || undefined} onSubmit={submit}>{field}{busy ? stopButton : sendButton}</form>;
-  return <form className="v3-composer" onSubmit={submit}>
+  const attachButton = <button type="button" className={variant === 'hero' ? 'v3-tool v3-add' : 'v3-attach'} disabled={(disabled && variant === 'dock') || files.length >= MAX_FILES}
+    aria-label="사진 · 파일 첨부" title="사진 · 파일 첨부 (끌어다 놓거나 붙여 넣어도 돼요)" onClick={() => picker.current?.click()}>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+  </button>;
+  const hidden = <input ref={picker} type="file" multiple accept={ACCEPT} hidden onChange={event => { void attach(event.target.files ?? []); event.target.value = ''; }} />;
+  const strip = (files.length > 0 || reading || problem) && <div className="v3-files" aria-live="polite">
+    {files.map(file => <span key={file.id} className="v3-file" data-kind={file.kind} title={file.name}>
+      {file.thumb ? <img src={file.thumb} alt="" /> : <i aria-hidden="true">{file.kind === 'pdf' ? 'PDF' : '</>'}</i>}
+      <span>{file.name}</span>
+      <button type="button" aria-label={`${file.name} 빼기`} onClick={() => setFiles(list => list.filter(item => item.id !== file.id))}>×</button>
+    </span>)}
+    {reading && <span className="v3-file v3-file-wait">파일을 읽는 중…</span>}
+    {problem && <small className="v3-file-problem" role="alert">{problem}</small>}
+  </div>;
+  const drop = {
+    onDragOver: (event: DragEvent) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true); } },
+    onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); },
+    onDrop: (event: DragEvent) => { event.preventDefault(); setDragging(false); if (!(disabled && variant === 'dock')) void attach(event.dataTransfer.files); },
+  };
+  if (variant === 'dock') return <form className="v3-dock" data-busy={disabled || undefined} data-drag={dragging || undefined} onSubmit={submit} {...drop}>
+    {hidden}{attachButton}{strip}{field}{busy ? stopButton : sendButton}
+  </form>;
+  return <form className="v3-composer" data-drag={dragging || undefined} onSubmit={submit} {...drop}>
+    {strip}
     {field}
+    {hidden}
     <div className="v3-tools">
+      {attachButton}
       {children}
       <span className="v3-grow" />
       {Speech && <button type="button" className="v3-mic" data-on={listening || undefined} aria-label={listening ? '듣기 멈추기' : '말로 입력하기'} onClick={listen}>
@@ -218,9 +267,9 @@ export function Composer({ variant, draft, setDraft, send, input, disabled, plac
 
 /* ---------- 02 — Chat ---------- */
 
-function Chat({ mission, agents, events, busy, draft, setDraft, send, input, memories, onHome }: {
-  mission: Mission; agents: Agent[]; events: EventRow[]; busy: boolean; draft: string; setDraft: (value: string) => void;
-  send: (text?: string) => Promise<void>; input: RefObject<HTMLTextAreaElement | null>; memories: { id: string; text: string }[]; onHome: () => void;
+function Chat({ mission, thumbs, agents, events, busy, draft, setDraft, send, input, memories, onHome }: {
+  mission: Mission; thumbs: Record<string, string>; agents: Agent[]; events: EventRow[]; busy: boolean; draft: string; setDraft: (value: string) => void;
+  send: (text?: string, files?: Attachment[]) => Promise<void>; input: RefObject<HTMLTextAreaElement | null>; memories: { id: string; text: string }[]; onHome: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<'' | 'memory' | 'events' | 'more'>('');
@@ -238,13 +287,13 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
   };
   const byId = (id: string) => agents.find(agent => agent.id === id);
 
-  const browsing = !mission.desk && steps.some(step => step.browse?.length && isLive(step.state));
-  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}`).join()}|${mission.answer?.length ?? 0}`;
+  const browsing = steps.some(step => isLive(step.state) && (step.code || (!mission.desk && step.browse?.length)));
+  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}:${step.code ? 1 : 0}`).join()}|${mission.answer?.length ?? 0}`;
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
-    // While an agent browses in its in-page browser, keep that browser in view; otherwise follow the newest message.
-    const browser = browsing ? box.querySelector<HTMLElement>('.abr') : null;
+    // While an agent browses or codes in its in-page window, keep that window in view; otherwise follow the newest message.
+    const browser = browsing ? box.querySelector<HTMLElement>('.aed, .abr') : null;
     if (browser) {
       const top = browser.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       box.scrollTo({ top: Math.max(0, top - (box.clientHeight - browser.offsetHeight) / 2), behavior: 'smooth' });
@@ -261,6 +310,12 @@ function Chat({ mission, agents, events, busy, draft, setDraft, send, input, mem
       <div className="v3-transcript" ref={scroller}>
         <Message avatar={<span className="v3-avatar-me">나</span>} time="00:00">
           <p className="v3-said">{mission.prompt}</p>
+          {!!mission.files?.length && <div className="v3-files v3-files-sent">
+            {mission.files.map(file => <span key={file.name} className="v3-file" data-kind={file.kind} title={file.name}>
+              {thumbs[file.name] ? <img src={thumbs[file.name]} alt="" /> : <i aria-hidden="true">{file.kind === 'pdf' ? 'PDF' : file.kind === 'image' ? '🖼' : '</>'}</i>}
+              <span>{file.name}</span>
+            </span>)}
+          </div>}
         </Message>
         <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('agent.assigned') || at('task.received')}>
           {mission.intent ? <>
@@ -345,6 +400,7 @@ function AgentMessage({ step, agent, time, desk }: { step: Step; agent?: Agent; 
       </li>)}
     </ul>}
     {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} color={COLORS[step.agent]} />}
+    {step.code && <AgentEditor project={step.code} live={live} color={COLORS[step.agent]} />}
     {live ? <><small className="v3-agent-detail">{agent?.detail || LABEL[step.state]}</small><Typing color={COLORS[step.agent]} /></>
       : <small className="v3-agent-detail" data-visual={step.state}>{step.state === 'completed' ? '✓ ' : ''}{agent?.detail && step.state === agent.state ? agent.detail : LABEL[step.state]}</small>}
   </Message>;

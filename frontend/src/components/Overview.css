@@ -367,3 +367,35 @@
 .v3 .v3-send svg { margin-left: 2px; }
 .v3 .v3-send:disabled { opacity: 1; background: #e3eaff; color: #9fb4e6; box-shadow: none; }
 .v3 .v3-send:not(:disabled):hover { background: #1f58f0; }
+
+/* attachments: photos and files the visitor adds with +, drag & drop or paste */
+.v3-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.v3-file { display: inline-flex; align-items: center; gap: 8px; max-width: 230px; height: 40px; padding: 4px 6px 4px 4px; box-sizing: border-box; border: 1px solid var(--v3-line);
+  border-radius: 12px; background: #fff; font: 500 12.5px/normal var(--v3-font); color: var(--v3-ink); animation: v3-pop .35s var(--v3-ease) both; }
+.v3-file img { flex: none; width: 30px; height: 30px; border-radius: 8px; object-fit: cover; }
+.v3-file i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--v3-mist); font: 700 9.5px/1 'Geist Mono', monospace;
+  font-style: normal; color: var(--v3-glow); }
+.v3-file[data-kind='pdf'] i { background: #ffe9e9; color: #d93a44; }
+.v3-file > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .v3-file button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  font: 400 16px/1 var(--v3-font); color: var(--v3-ink-faint); cursor: pointer; }
+.v3 .v3-file button:hover { background: var(--v3-mist); color: var(--v3-ink); }
+.v3-file-wait { padding: 0 12px; color: var(--v3-ink-muted); }
+.v3-file-problem { flex-basis: 100%; font: 500 12px/normal var(--v3-font); color: #d93a44; }
+.v3-files-sent { margin-top: 8px; }
+.v3-files-sent .v3-file { padding-right: 12px; }
+
+.v3 .v3-add { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--v3-ink); }
+.v3 .v3-add:disabled { opacity: .4; }
+.v3-composer[data-drag], .v3-dock[data-drag] { box-shadow: 0 0 0 3px var(--v3-glow), 0 28px 70px #1a40bf4d; }
+.v3-dock { position: absolute; padding-left: 8px; }
+.v3 .v3-attach { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--v3-mist); color: var(--v3-ink);
+  transition: background .2s; }
+.v3 .v3-attach:not(:disabled):hover { background: #dde7ff; }
+.v3 .v3-attach:disabled { opacity: .4; }
+/* in the dock the chips sit inside the pill, compact, before the text field */
+.v3-dock > .v3-files { flex: none; flex-wrap: nowrap; gap: 6px; max-width: 46%; overflow-x: auto; scrollbar-width: none; }
+.v3-dock .v3-file { height: 34px; max-width: 150px; padding: 3px 4px 3px 3px; border-radius: 10px; }
+.v3-dock .v3-file img, .v3-dock .v3-file i { width: 26px; height: 26px; border-radius: 7px; }
+.v3-dock .v3-file-problem { position: absolute; left: 24px; bottom: calc(100% + 8px); padding: 6px 12px; border-radius: 10px; background: #fff; box-shadow: 0 8px 20px -10px #1a40bf66; white-space: nowrap; }
+.v3 .v3-attach:focus-visible, .v3 .v3-add:focus-visible { outline: 0; box-shadow: 0 0 0 3px #2f6bff40; }

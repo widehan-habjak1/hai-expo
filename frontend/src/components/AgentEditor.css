@@ -1,0 +1,87 @@
+/* 개발자 에이전트의 미니 에디터 — VS Code “Light Modern” 을 닮은 창, HAI v3 tokens (Overview.css). */
+.aed { position: relative; width: min(760px, 100%); margin-top: 4px; border: 1px solid #fff; border-radius: 18px; overflow: hidden; background: #fff;
+  box-shadow: 0 18px 44px -20px color-mix(in srgb, var(--agent) 60%, #1a40bf); animation: v3-pop .5s var(--v3-ease) both; }
+
+.aed-title { position: relative; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 14px; background: #f3f4fb; border-bottom: 1px solid #e5e8f3; }
+.aed-dots { display: flex; gap: 6px; }
+.aed-dots i { width: 11px; height: 11px; border-radius: 50%; background: #ff6159; }
+.aed-dots i:nth-child(2) { background: #ffbd2e; }
+.aed-dots i:nth-child(3) { background: #28c941; }
+.aed-name { position: absolute; left: 50%; translate: -50% 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 12.5px/normal var(--v3-font); color: var(--v3-ink-muted); }
+.aed-name b { font-weight: 600; color: var(--v3-ink); }
+.aed-mode { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--agent) 14%, #fff); font: 500 11.5px/normal var(--v3-font);
+  color: color-mix(in srgb, var(--agent) 70%, #1b1550); }
+
+.aed-body { display: flex; height: 300px; }
+.aed-activity { flex: none; width: 44px; padding-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #f8f8fc; border-right: 1px solid #e5e8f3; }
+.aed-activity span { position: relative; display: grid; place-items: center; width: 44px; height: 40px; color: #9aa3bd; }
+.aed-activity span[data-on] { color: var(--v3-ink); }
+.aed-activity span[data-on]::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--agent); }
+
+.aed-side { flex: none; width: 168px; padding: 10px 0; background: #f8f8fc; border-right: 1px solid #e5e8f3; overflow: hidden; }
+.aed-side > small { display: block; padding: 0 14px 8px; font: 600 10.5px/normal var(--v3-font); letter-spacing: .08em; color: var(--v3-ink-faint); }
+.aed-folder { margin: 0; padding: 3px 12px; font: 700 11px/normal var(--v3-font); letter-spacing: .04em; color: var(--v3-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aed-side ul { margin: 2px 0 0; padding: 0; list-style: none; }
+.aed-side button { width: 100%; display: flex; align-items: center; gap: 7px; padding: 4px 12px 4px 22px; border: 0; background: transparent; text-align: left;
+  font: 400 12.5px/1.4 var(--v3-font); color: var(--v3-ink); cursor: pointer; animation: v3-pop .35s var(--v3-ease) both; }
+.aed-side button:disabled { cursor: default; }
+.aed-side button[aria-current] { background: color-mix(in srgb, var(--agent) 16%, #fff); }
+.aed-side button:not(:disabled):not([aria-current]):hover { background: #eceef8; }
+.aed-side button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.aed-badge { flex: none; min-width: 16px; font: 700 9.5px/1 'Geist Mono', monospace; font-style: normal; text-align: center; }
+.aed-spin { flex: none; display: inline-block; width: 9px; height: 9px; border: 1.6px solid color-mix(in srgb, var(--agent) 30%, transparent); border-top-color: var(--agent);
+  border-radius: 50%; animation: aed-spin .8s linear infinite; }
+.aed-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--agent); animation: aed-blink 1s steps(2) infinite; }
+
+.aed-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.aed-tabs { flex: none; display: flex; height: 34px; background: #f3f4fb; border-bottom: 1px solid #e5e8f3; overflow-x: auto; scrollbar-width: none; }
+.aed-tabs button { flex: none; display: flex; align-items: center; gap: 7px; padding: 0 14px; border: 0; border-right: 1px solid #e5e8f3; background: transparent;
+  font: 400 12.5px/normal var(--v3-font); color: var(--v3-ink-muted); cursor: pointer; }
+.aed-tabs button:disabled { cursor: default; }
+.aed-tabs button[aria-selected='true'] { background: #fff; color: var(--v3-ink); box-shadow: inset 0 2px 0 var(--agent); }
+
+.aed-code { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 8px 0 24px; scrollbar-width: thin; }
+.aed-lines { min-width: max-content; }
+.aed-line { display: flex; min-height: 19px; font: 400 12.5px/19px 'Geist Mono', 'SF Mono', Menlo, monospace; }
+.aed-ln { flex: none; width: 44px; padding-right: 14px; text-align: right; color: #b4bcd3; user-select: none; }
+.aed-line code { font: inherit; white-space: pre; color: #1f2a44; tab-size: 4; }
+.aed-caret { display: inline-block; width: 2px; height: 15px; margin-left: 1px; vertical-align: -3px; background: var(--agent); animation: aed-blink 1s steps(2) infinite; }
+.aed-wait { display: flex; align-items: center; gap: 10px; margin: 14px 20px; font: 400 13px/1.5 var(--v3-font); color: var(--v3-ink-muted); }
+
+/* token colours, VS Code Light Modern-ish */
+.t-com { color: #6a8a5a; font-style: italic; }
+.t-str { color: #a31515; }
+.t-kw { color: #af00db; }
+.t-fn { color: #0070c1; }
+.t-call { color: #795e26; }
+.t-num { color: #098658; }
+.t-tag { color: #800000; }
+.t-attr { color: #e50000; }
+
+.aed-status { display: flex; align-items: center; gap: 14px; height: 24px; padding: 0 12px; background: color-mix(in srgb, var(--agent) 82%, #2a1a8a);
+  font: 400 11.5px/24px var(--v3-font); color: #fff; white-space: nowrap; overflow: hidden; }
+.aed-status-agent { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.aed-status-right { margin-left: auto; }
+.aed-spin-light { width: 8px; height: 8px; border-color: #ffffff59; border-top-color: #fff; }
+
+.aed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; background: #fbfcff; border-top: 1px solid #eef0f8; }
+.aed-actions button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; border: 1px solid var(--v3-line); border-radius: 999px; background: #fff;
+  font: 600 13px/normal var(--v3-font); color: var(--v3-ink); cursor: pointer; transition: transform .2s var(--v3-ease), box-shadow .2s, border-color .2s; }
+.aed-actions button:not(:disabled):hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--agent) 55%, var(--v3-line)); }
+.aed-actions button:disabled { opacity: .45; cursor: default; }
+.aed .aed-actions .aed-run { border-color: transparent; background: color-mix(in srgb, var(--agent) 88%, #2a1a8a); color: #fff; box-shadow: 0 8px 18px -8px var(--agent); }
+.aed .aed-actions .aed-run:not(:disabled):hover { box-shadow: 0 10px 22px -8px var(--agent); }
+.aed-actions .aed-quiet { font-weight: 500; color: var(--v3-ink-muted); }
+.aed-actions small { flex-basis: 100%; font: 400 11.5px/normal var(--v3-font); color: var(--v3-ink-faint); }
+
+/* the agent's I-beam on the caret while it types */
+.aed-cursor { position: absolute; z-index: 3; width: 0; height: 0; pointer-events: none; transition: left .09s linear, top .2s var(--v3-ease); }
+.aed-cursor i { position: absolute; left: -9px; top: -11px; width: 22px; height: 22px; background: var(--agent); filter: drop-shadow(0 2px 4px #0b153055);
+  -webkit-mask: url('/hai-v3/cursor-text.svg') center / contain no-repeat; mask: url('/hai-v3/cursor-text.svg') center / contain no-repeat; }
+
+@keyframes aed-spin { to { transform: rotate(360deg); } }
+@keyframes aed-blink { 50% { opacity: .25; } }
+@media (max-width: 640px) { .aed-side { display: none; } }
+@media (prefers-reduced-motion: reduce) { .aed-cursor { display: none; } }

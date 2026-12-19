@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Attachment } from './attach';
 
 // Everything on screen comes from the expo backend's chat stream. The visitor's own memory, history and
 // event log live in this browser (localStorage), so the app also works on serverless hosting (Vercel).
@@ -14,8 +15,11 @@ export type Output = { kind: 'search' | 'url' | 'file' | 'folder' | 'doc'; label
  *  results/page arrive after the query is typed; page null = nothing new to open in that search. */
 export type BrowsePage = { url: string; title: string; host: string; paragraphs: string[]; summary?: boolean };
 export type Browse = { kind: 'search'; query: string; results: { title: string; url: string; host: string }[] | null; page?: BrowsePage | null };
-export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[] };
-export type Mission = { prompt: string; started: number; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
+/** The developer agent's project, shown in its in-page editor. content arrives (null until then) as each file is written. */
+export type CodeFile = { path: string; lang: string; purpose?: string; content: string | null };
+export type CodeProject = { title: string; summary: string; name: string; kind: 'python' | 'web'; entry: string; run: string; files: CodeFile[] };
+export type Step = { agent: string; title: string; task?: string; state: Visual; final?: boolean; outputs?: Output[]; browse?: Browse[]; code?: CodeProject };
+export type Mission = { prompt: string; started: number; files?: { name: string; kind: 'image' | 'text' | 'pdf' }[]; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
   /** true: agents really work in this Mac's Chrome/VS Code, so the page doesn't replay browsing in its own mini browser */
   desk?: boolean };
 export type EventRow = { id: string; at: number; name: string; agent: string; detail: string; tone: Tone };
@@ -24,6 +28,7 @@ export type State = {
   busy: boolean; agents: Agent[]; mission: Mission | null; events: EventRow[]; memories: Memory[];
   stats: { turns: number; memories: number; runs: number }; model: string; ready: boolean; accessRequired: boolean;
   log: Past[];
+  thumbs: Record<string, string>;
 };
 type ServerAgent = Omit<Agent, 'runs' | 'ok' | 'avg_seconds'>;
 type ServerState = {
@@ -35,6 +40,8 @@ type Saved = {
   memories: Memory[]; events: EventRow[]; history: { role: 'user' | 'assistant'; content: string }[];
   runs: Record<string, { runs: number; ok: number; seconds: number }>; turns: number; mission: Mission | null;
   log: Past[];
+  /** small previews of photos the visitor attached, by file name (the server never keeps them) */
+  thumbs?: Record<string, string>;
 };
 /** One finished conversation, kept in this browser for the 최근 대화 cards. */
 export type Past = { id: string; at: number; mission: Mission };
@@ -80,6 +87,7 @@ function build(): State | null {
     }),
     mission: viewing ?? server.mission ?? saved.mission,
     log: saved.log,
+    thumbs: saved.thumbs ?? {},
     events: saved.events,
     memories: saved.memories,
     stats: { turns: saved.turns, memories: saved.memories.length, runs: Object.values(saved.runs).reduce((n, r) => n + r.runs, 0) },
@@ -153,10 +161,15 @@ function keep(mission: Mission | null | undefined) {
   saved.log = [{ id: `${Date.now()}`, at: Date.now() / 1000, mission }, ...saved.log.filter(item => item.mission.started !== mission.started)].slice(0, 12);
 }
 
-export async function ask(message: string, retried = false): Promise<string | null> {
+export async function ask(message: string, files: Attachment[] = [], retried = false): Promise<string | null> {
   error = '';
   viewing = null;
   busy = true;
+  const thumbs = Object.fromEntries(files.filter(file => file.thumb).map(file => [file.name, file.thumb!]));
+  if (Object.keys(thumbs).length) {  // keep the newest 16 previews
+    saved.thumbs = Object.fromEntries(Object.entries({ ...(saved.thumbs ?? {}), ...thumbs }).slice(-16));
+    persist();
+  }
   publish();
   let runs: ServerState['runs'] = [];
   const own = controller = new AbortController();
@@ -165,11 +178,12 @@ export async function ask(message: string, retried = false): Promise<string | nu
       signal: own.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Expo-Code': localStorage.getItem(CODE) ?? '' },
-      body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: saved.history.slice(-8) }),
+      body: JSON.stringify({ message, memory: saved.memories.map(memory => memory.text).slice(0, 20), history: saved.history.slice(-8),
+        attachments: files.map(({ name, kind, data }) => ({ name, kind, data })) }),
     });
     if (response.status === 401 && !retried) {
       const code = window.prompt('접근 코드를 입력해 주세요.');
-      if (code) { localStorage.setItem(CODE, code.trim()); busy = false; return ask(message, true); }
+      if (code) { localStorage.setItem(CODE, code.trim()); busy = false; return ask(message, files, true); }
     }
     if (!response.ok || !response.body) {
       const body = await response.json().catch(() => ({}));
@@ -200,7 +214,8 @@ export async function ask(message: string, retried = false): Promise<string | nu
     }
     keep(server?.mission);
     saved.turns += 1;
-    saved.history = [...saved.history, { role: 'user' as const, content: message },
+    const note = files.length ? `\n(첨부: ${files.map(file => file.name).join(', ')})` : '';
+    saved.history = [...saved.history, { role: 'user' as const, content: message + note },
       ...(answer ? [{ role: 'assistant' as const, content: answer.slice(0, 1500) }] : [])].slice(-8);
     persist();
     return answer;

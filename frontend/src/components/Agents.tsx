@@ -4,6 +4,7 @@ import { COLORS, LABEL, ask, isLive, reset, useLive } from '../lib/live';
 import type { Agent, Visual } from '../lib/live';
 import type { Tab } from './Chrome';
 import { Composer, Nav, asset } from './Overview';
+import type { Attachment } from '../lib/attach';
 import './Overview.css';
 import './Agents.css';
 
@@ -49,12 +50,12 @@ export default function Agents({ onTab, onHome }: { onTab: (tab: Tab) => void; o
   const average = timed.length ? timed.reduce((sum, agent) => sum + (agent.avg_seconds ?? 0), 0) / timed.length : null;
   const events = (state?.events ?? []).filter(event => selected === 'core' || event.agent === selected);
 
-  async function send(text = draft) {
-    const message = text.trim();
+  async function send(text = draft, files: Attachment[] = []) {
+    const message = text.trim() || (files.length ? '첨부한 파일을 살펴보고 설명해 줘' : '');
     if (!message || busy || offline) return;
     setDraft('');
     onTab('overview');
-    await ask(message);
+    await ask(message, files);
   }
 
   const stats = [
