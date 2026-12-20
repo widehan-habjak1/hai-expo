@@ -50,6 +50,20 @@
 .anb-steps b { font: 700 14px/1.4 var(--v3-font); color: var(--v3-ink); }
 
 /* 문제집 */
+.anb-days { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.anb-days > li { padding: 8px 12px; border-radius: 12px; background: #f8fafe; animation: v3-rise .35s var(--v3-ease) both; transition: opacity .3s; }
+.anb-days > li[data-rest] { background: #fff8ec; }
+.anb-days > li[data-done] { opacity: .55; }
+.anb-days > li[data-done] ul { text-decoration: line-through; }
+.anb-days label { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.anb-days input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: color-mix(in srgb, var(--agent) 75%, #0b3a2a); }
+.anb-day { flex: none; display: flex; flex-direction: column; width: 74px; }
+.anb-day b { font: 700 13px/1.4 var(--v3-font); color: var(--v3-ink); }
+.anb-day small { font: 500 11px/1.3 'Geist Mono', monospace; color: var(--v3-ink-faint); }
+.anb-days ul { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.anb-days ul li { padding: 2px 8px; border-radius: 8px; background: color-mix(in srgb, var(--agent) 16%, #fff); font: 500 12px/1.5 var(--v3-font); color: #0f3d2c; }
+.anb-days > li[data-rest] ul li { background: #ffe9c7; color: #7a4a00; }
+
 .anb-books { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .anb-books li { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid #eef0f8; border-left: 4px solid var(--tone); border-radius: 12px; animation: v3-rise .4s var(--v3-ease) both; }
 .anb-level { flex: none; align-self: flex-start; padding: 3px 9px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 12%, #fff); font: 700 12px/normal var(--v3-font); color: var(--tone); }

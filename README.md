@@ -44,7 +44,7 @@ bash scripts/start.sh
 
 ## 설정
 
-`.env` (깃에 올리지 않음): `OPENAI_API_KEY`, `OPENAI_MODEL`(기본 gpt-4.1-mini), 선택 `OPENAI_BASE_URL`.
+`.env` (깃에 올리지 않음): `OPENAI_API_KEY`, 선택 `HAI_MODEL`(기본 gpt-5.6-luna), `HAI_VERIFY_MODEL`(검증·사진 판독, 기본 gpt-5.6-terra), `OPENAI_MODEL`·`OPENAI_VERIFY_MODEL`(새 모델을 쓸 수 없을 때 대신 쓰는 모델, 기본 gpt-4.1-mini·gpt-4.1), `OPENAI_BASE_URL`.
 
 ## 배포
 

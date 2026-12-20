@@ -97,3 +97,9 @@
 .ans-result-sources { margin: 4px 0 12px; padding-left: 20px; font: 400 13px/1.6 var(--font-ui); }
 .ans-result-sources a { color: var(--ans-accent); }
 .ans-result-sources small { margin-left: 8px; color: var(--text-subtle); }
+
+.ans-check { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; background: #eefaf4; color: #1f7a52; }
+.ans-check span { flex: none; font-weight: 700; font-size: 12.5px; }
+.ans-check small { font-size: 12.5px; color: #2f6b52; line-height: 1.45; }
+.ans-check[data-fixed] { background: #fff7e8; color: #9a5b00; }
+.ans-check[data-fixed] small { color: #8a5a12; }

@@ -25,6 +25,8 @@ export type StudyNote = {
   labels?: Partial<Record<'timetable' | 'strategy' | 'books' | 'quiz', string>>;
   title: string; level: string; goal: string; dday: { date: string; label: string } | null;
   timetable: { days: string[]; rows: { time: string; cells: string[] }[] } | null;
+  /** a Day-by-day plan (Day 1 … Day N, e.g. the schedule in an uploaded photo): each day's tasks as written; replaces the hour grid */
+  days?: { day: string; date: string; tasks: string[] }[];
   strategy: { title: string; detail: string }[]; books: { level: '기본' | '중급' | '심화'; name: string; why: string; check: boolean }[];
   quiz: QuizItem[] | null;
 };
@@ -32,6 +34,8 @@ export type Step = { agent: string; title: string; task?: string; state: Visual;
   /** the agent's full result (markdown) and the sources it used, for the answer sheet */
   result?: string; sources?: { title: string; url: string }[] };
 export type Mission = { prompt: string; started: number; memo?: string; notes?: string; files?: { name: string; kind: 'image' | 'text' | 'pdf' }[]; intent?: string; steps: Step[]; answer?: string; agents?: string[]; results?: Output[]; stopped?: boolean;
+  /** HAI 코어's verification of this answer: exact calculations, today's facts searched, what it corrected */
+  check?: { calc: number; search: string; fixed: string[] };
   /** true: agents really work in this Mac's Chrome/VS Code, so the page doesn't replay browsing in its own mini browser */
   desk?: boolean };
 export type EventRow = { id: string; at: number; name: string; agent: string; detail: string; tone: Tone };

@@ -14,8 +14,18 @@ export function parseTime(text: string): [number, number, number, number] | null
   return [start[0], start[1], end[0], end[1]];
 }
 
+/** "12/21(월)", "12.21", "12월 21일" → that date (this year, or next year for January in December). */
+function dayDate(text: string, now: Date) {
+  const dated = text.match(/(\d{1,2})\s*[/.월]\s*(\d{1,2})/);
+  if (!dated) return null;
+  const date = new Date(now.getFullYear(), Number(dated[1]) - 1, Number(dated[2]));
+  if (date.getTime() < now.getTime() - 180 * 86_400_000) date.setFullYear(date.getFullYear() + 1);
+  return date;
+}
+
 export function hasCalendar(note: StudyNote) {
-  return !!note.timetable?.rows.some(row => parseTime(row.time) && row.cells.some(cell => cell.trim()));
+  return !!note.days?.some(item => dayDate(item.date, new Date()) && item.tasks.length)
+    || !!note.timetable?.rows.some(row => parseTime(row.time) && row.cells.some(cell => cell.trim()));
 }
 
 /** A weekly-repeating calendar (.ics) for every filled cell of the timetable, until the D-day or for 8 weeks. */
@@ -23,19 +33,26 @@ export function downloadCalendar(note: StudyNote) {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HAI//School Agent//KO', 'CALSCALE:GREGORIAN'];
   const until = note.dday ? `${note.dday.date.replace(/-/g, '')}T235959` : '';
   const now = new Date();
+  const ymd = (date: Date) => `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  note.days?.forEach((item, index) => {  // a Day plan: one all-day event per dated Day, its tasks in the description
+    const date = dayDate(item.date, now);
+    if (!date || !item.tasks.length) return;
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    lines.push('BEGIN:VEVENT', `UID:hai-${Date.now()}-day-${index}@hai`, `DTSTAMP:${stamp(now)}`, `DTSTART;VALUE=DATE:${ymd(date)}`, `DTEND;VALUE=DATE:${ymd(next)}`,
+      `SUMMARY:${icsText(`${item.day} · ${item.tasks.join(', ')}`.slice(0, 180))}`, `DESCRIPTION:${icsText(`${item.tasks.join('\n')}\n\n${note.title} · HAI 스쿨 에이전트`)}`, 'END:VEVENT');
+  });
   note.timetable?.rows.forEach((row, r) => {
     const time = parseTime(row.time);
     if (!time) return;
     row.cells.forEach((cell, c) => {
       const label = note.timetable!.days[c] ?? '';
-      const dated = label.match(/(\d{1,2})\s*[/.월]\s*(\d{1,2})/);  // "12/20(일)": that one day; "월": every Monday
+      const dated = dayDate(label, now);  // "12/20(일)": that one day; "월": every Monday
       const day = WEEKDAY[label.replace(/^Day\s*\d+\s*/i, '')[0] ?? ''];
       if (!cell.trim() || (!dated && !day)) return;
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), time[0], time[1]);
-      if (dated) {
-        start.setMonth(Number(dated[1]) - 1, Number(dated[2]));
-        if (start.getTime() < now.getTime() - 180 * 86_400_000) start.setFullYear(start.getFullYear() + 1);  // "1/3" in December
-      } else start.setDate(start.getDate() + ((day![1] - start.getDay() + 7) % 7));
+      if (dated) start.setFullYear(dated.getFullYear(), dated.getMonth(), dated.getDate());
+      else start.setDate(start.getDate() + ((day![1] - start.getDay() + 7) % 7));
       const end = new Date(start);
       end.setHours(time[2], time[3]);
       if (end <= start) end.setTime(start.getTime() + 60 * 60 * 1000);
@@ -65,6 +82,8 @@ export function daysLeft(date: string) {
 export function printNote(note: StudyNote) {
   const table = note.timetable ? `<h2>${html(note.labels?.timetable || '시간표')}</h2><table><tr><th>시간</th>${note.timetable.days.map(day => `<th>${html(day)}</th>`).join('')}</tr>
     ${note.timetable.rows.map(row => `<tr><th>${html(row.time)}</th>${row.cells.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`).join('')}</table>` : '';
+  const plan = note.days?.length ? `<h2>${html(note.labels?.timetable || 'Day별 일정')}</h2><table class="days">${note.days.map(item =>
+    `<tr><th>${html(item.day)}${item.date ? `<br><small>${html(item.date)}</small>` : ''}</th><td><span class="box">☐</span>${item.tasks.map(html).join(' · ')}</td></tr>`).join('')}</table>` : '';
   const strategy = note.strategy.length ? `<h2>${html(note.labels?.strategy || '학습 전략')}</h2><ol class="check">${note.strategy.map(item => `<li><b>${html(item.title)}</b> ${html(item.detail)}</li>`).join('')}</ol>` : '';
   const books = note.books.length ? `<h2>${html(note.labels?.books || '문제집')}</h2><ul>${note.books.map(item => `<li><span class="lv">${item.level}</span><b>${html(item.name)}</b>${item.check ? ' <small>(확인 필요)</small>' : ''} — ${html(item.why)}</li>`).join('')}</ul>` : '';
   const quiz = note.quiz?.length ? `<h2>${html(note.labels?.quiz || '연습 문제')}</h2><ol>${note.quiz.map(item => `<li>${html(item.q)}${item.choices.length ? `<ol class="choices">${item.choices.map(choice => `<li>${html(choice)}</li>`).join('')}</ol>` : '<div class="blank"></div>'}</li>`).join('')}</ol>
@@ -77,6 +96,7 @@ export function printNote(note: StudyNote) {
   h1 { margin: 4px 0; font-size: 26px; } header p { margin: 2px 0; color: #5b6b8c; } .dday { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 99px; background: #e6faf2; color: #1f9d6b; font-weight: 700; font-size: 13px; }
   h2 { margin: 28px 0 10px; font-size: 18px; } table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { border: 1px solid #d6e0f5; padding: 8px; text-align: center; word-break: keep-all; } th { background: #f3f8ff; } td { height: 44px; }
+  .days th { width: 96px; white-space: nowrap; } .days td { height: auto; text-align: left; } .days tr { break-inside: avoid; } .box { margin-right: 8px; color: #9aa8c4; }
   .check { list-style: none; padding: 0; } .check li::before { content: '☐'; margin-right: 8px; } li { margin: 6px 0; }
   .lv { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 6px; background: #eef3ff; font-size: 12px; } small { color: #9aa8c4; }
   .choices { list-style: circled-decimal; margin: 6px 0; } .blank { height: 36px; border-bottom: 1px dashed #9aa8c4; width: 60%; }
@@ -84,7 +104,7 @@ export function printNote(note: StudyNote) {
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body><button class="print" onclick="print()">🖨 인쇄 · PDF 저장</button>
 <header><small>HAI 스쿨 에이전트 · 스터디 노트</small><h1>${html(note.title)}</h1><p>${html(note.goal)}</p><p>${html(note.level)}</p>${dday}</header>
-${table}${strategy}${books}${quiz}</body></html>`;
+${table}${plan}${strategy}${books}${quiz}</body></html>`;
   window.open(URL.createObjectURL(new Blob([page], { type: 'text/html' })), '_blank');
 }
 
@@ -111,6 +131,8 @@ export function studyMarkdown(note: StudyNote) {
     out.push('', `### ${note.labels?.timetable || '시간표'}`, `| 시간 | ${note.timetable.days.map(cell).join(' | ')} |`, `|${'---|'.repeat(note.timetable.days.length + 1)}`,
       ...note.timetable.rows.map(row => `| ${cell(row.time)} | ${row.cells.map(cell).join(' | ')} |`));
   }
+  if (note.days?.length) out.push('', `### ${note.labels?.timetable || 'Day별 일정'}`, '| Day | 날짜 | 할 일 |', '|---|---|---|',
+    ...note.days.map(item => `| ${cell(item.day)} | ${cell(item.date)} | ${cell(item.tasks.join(' · '))} |`));
   if (note.strategy.length) out.push('', `### ${note.labels?.strategy || '학습 전략'}`, ...note.strategy.map((item, index) => `${index + 1}. **${item.title}**: ${item.detail}`));
   if (note.books.length) out.push('', `### ${note.labels?.books || '문제집'}`, ...note.books.map(item => `- **[${item.level}] ${item.name}**${item.check ? ' (확인 필요)' : ''}: ${item.why}`));
   if (note.quiz?.length) {

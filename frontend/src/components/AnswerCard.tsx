@@ -4,14 +4,14 @@ import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { digest } from '../lib/answer-digest';
-import type { Step } from '../lib/live';
+import type { Mission, Step } from '../lib/live';
 import AnswerResults, { hasResult, resultsText } from './AnswerResults';
 import './AnswerCard.css';
 
 const SHOWN = 4;
 
 /** 미션 레일의 답변: 긴 문단 대신 요약 한 줄 + 번호 카드, 전체 답변은 읽기 창에서. */
-export default function AnswerCard({ text, route, prompt, accent, work = [] }: { text: string; route: string; prompt?: string; accent: string; work?: Step[] }) {
+export default function AnswerCard({ text, route, prompt, accent, work = [], check }: { text: string; route: string; prompt?: string; accent: string; work?: Step[]; check?: Mission['check'] }) {
   const view = useMemo(() => digest(text), [text]);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -42,6 +42,7 @@ export default function AnswerCard({ text, route, prompt, accent, work = [] }: {
       </li>)}
     </ol>}
     {extra > 0 && <p className="ans-more">+{extra}개 항목은 전체 답변에서</p>}
+    {check && <Verified check={check} />}
     <footer className="ans-actions">
       <button type="button" className="ans-open" onClick={() => setOpen(true)}>{extras.length ? '전체 답변 · 에이전트 결과 보기 ↗' : '전체 답변 보기 ↗'}</button>
       <button type="button" className="ans-copy" onClick={() => void copy()}>{copied ? '복사됨 ✓' : '복사'}</button>
@@ -63,4 +64,13 @@ export default function AnswerCard({ text, route, prompt, accent, work = [] }: {
       </article>
     </div>, document.body)}
   </section>;
+}
+
+/** How HAI 코어 checked this answer before showing it. */
+function Verified({ check }: { check: NonNullable<Mission['check']> }) {
+  const done = [check.calc ? `계산 ${check.calc}개 재확인` : '', check.search ? `최신 정보 검색 · “${check.search}”` : ''].filter(Boolean);
+  return <div className="ans-check" data-fixed={check.fixed.length ? true : undefined}>
+    <span>{check.fixed.length ? '✎ 검증 후 수정' : '✓ 코어 검증'}</span>
+    <small>{[...done, ...(check.fixed.length ? check.fixed : done.length ? [] : ['사실·숫자 확인 완료'])].join(' · ')}</small>
+  </div>;
 }

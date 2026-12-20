@@ -9,22 +9,27 @@ import { useReportPlaying } from '../lib/playing';
  *  Fills in the note the agent really wrote: the timetable cell by cell, then the strategy, workbooks and practice
  *  questions (which arrive a little later). Afterwards the visitor can tick off the plan, solve and grade the questions,
  *  add the timetable to their calendar or print the note. */
-type Section = 'timetable' | 'strategy' | 'books' | 'quiz';
-const NAMES: Record<Section, string> = { timetable: '시간표', strategy: '학습 전략', books: '문제집', quiz: '연습 문제' };
-const ORDER: Section[] = ['timetable', 'strategy', 'books', 'quiz'];
+type Section = 'timetable' | 'days' | 'strategy' | 'books' | 'quiz';
+const NAMES: Record<Section, string> = { timetable: '시간표', days: 'Day별 일정', strategy: '학습 전략', books: '문제집', quiz: '연습 문제' };
+const ORDER: Section[] = ['timetable', 'days', 'strategy', 'books', 'quiz'];
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
 const LEVEL_TONE: Record<string, string> = { 기본: '#1f9d6b', 중급: '#2f6bff', 심화: '#a24bdc' };
 
 export default function AgentNotebook({ note, live, fresh = live, color, onPlaying }: { note: StudyNote; live: boolean; fresh?: boolean; color: string; onPlaying?: (playing: boolean) => void }) {
   const present = (current: StudyNote, live: boolean) => ORDER.filter(section =>
-    section === 'timetable' ? !!current.timetable : section === 'quiz' ? (current.quiz === null ? live : current.quiz.length > 0) : current[section].length > 0);
+    section === 'timetable' ? !!current.timetable : section === 'days' ? !!current.days?.length
+      : section === 'quiz' ? (current.quiz === null ? live : current.quiz.length > 0) : current[section].length > 0);
+  const count = (current: StudyNote, section: Section) => section === 'timetable' ? current.timetable?.rows.length ?? 0
+    : section === 'days' ? current.days?.length ?? 0 : section === 'quiz' ? current.quiz?.length ?? 0 : current[section].length;
+  const label = (section: Section) => section === 'days' ? note.labels?.timetable || NAMES.days : note.labels?.[section] || NAMES[section];
   const sections = present(note, live);
   const [tab, setTab] = useState<Section>(() => sections[0] ?? 'strategy');
-  const [shown, setShown] = useState<Partial<Record<Section, number>>>(() => (fresh ? {} : { timetable: Infinity, strategy: Infinity, books: Infinity, quiz: Infinity }));
+  const [shown, setShown] = useState<Partial<Record<Section, number>>>(() => (fresh ? {} : { timetable: Infinity, days: Infinity, strategy: Infinity, books: Infinity, quiz: Infinity }));
   const [playing, setPlaying] = useState(fresh);
   useReportPlaying(playing, onPlaying);
   const [cursor, setCursor] = useState<{ x: number; y: number; writing: boolean } | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [doneDays, setDoneDays] = useState<Set<number>>(new Set());
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [graded, setGraded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -64,12 +69,12 @@ export default function AgentNotebook({ note, live, fresh = live, color, onPlayi
             if (rows[r].cells[c]) { await aim(`[data-cell="${r}-${c}"]`); await wait(230 * speed()); }
           }
         } else {
-          const count = section === 'quiz' ? current.quiz?.length ?? 0 : current[section].length;
-          for (let index = 0; index < count && !cancelled; index += 1) {
+          const total = count(current, section);
+          for (let index = 0; index < total && !cancelled; index += 1) {
             setShown(old => ({ ...old, [section]: index + 1 }));
             await wait(60);
             await aim(`[data-item="${section}-${index}"]`);
-            await wait((section === 'strategy' ? 750 : 600) * speed());
+            await wait((section === 'days' ? (total > 14 ? 160 : 320) : section === 'strategy' ? 750 : 600) * speed());
           }
         }
         setShown(old => ({ ...old, [section]: Infinity }));
@@ -105,9 +110,8 @@ export default function AgentNotebook({ note, live, fresh = live, color, onPlayi
     </header>
     <div className="anb-tabs" role="tablist">
       {sections.map(section => <button key={section} type="button" role="tab" aria-selected={tab === section} disabled={playing} onClick={() => setTab(section)}>
-        {note.labels?.[section] || NAMES[section]}
-        {section === 'quiz' && note.quiz === null ? <em className="anb-spin" aria-label="출제 중" />
-          : <span>{section === 'timetable' ? note.timetable?.rows.length : section === 'quiz' ? quiz.length : note[section].length}</span>}
+        {label(section)}
+        {section === 'quiz' && note.quiz === null ? <em className="anb-spin" aria-label="출제 중" /> : <span>{count(note, section)}</span>}
       </button>)}
     </div>
     <div className="anb-body" ref={body}>
@@ -121,6 +125,21 @@ export default function AgentNotebook({ note, live, fresh = live, color, onPlayi
           })}
         </tr>)}</tbody>
       </table>}
+
+      {tab === 'days' && note.days && <>
+        {!playing && <div className="anb-progress"><span style={{ width: `${Math.round((doneDays.size / note.days.length) * 100)}%` }} /><small>{doneDays.size}/{note.days.length} 완료</small></div>}
+        <ol className="anb-days">
+          {note.days.map((item, index) => visible('days', index) && <li key={index} data-item={`days-${index}`} data-done={doneDays.has(index) || undefined}
+            data-rest={item.tasks.length > 0 && item.tasks.every(task => /휴식|쉬는\s*날|rest|off/i.test(task)) || undefined}>
+            <label>
+              <input type="checkbox" disabled={playing} checked={doneDays.has(index)} aria-label={`${item.day} 완료`}
+                onChange={() => setDoneDays(old => { const next = new Set(old); if (next.has(index)) next.delete(index); else next.add(index); return next; })} />
+              <span className="anb-day"><b>{item.day}</b>{item.date && <small>{item.date}</small>}</span>
+              <ul>{item.tasks.map((task, n) => <li key={n}>{task}</li>)}</ul>
+            </label>
+          </li>)}
+        </ol>
+      </>}
 
       {tab === 'strategy' && <>
         {!playing && <div className="anb-progress"><span style={{ width: `${done}%` }} /><small>{checked.size}/{note.strategy.length} 완료</small></div>}
@@ -170,7 +189,7 @@ export default function AgentNotebook({ note, live, fresh = live, color, onPlayi
     <div className="anb-actions">
       {hasCalendar(note) && <button type="button" disabled={playing} onClick={() => downloadCalendar(note)}>📅 캘린더에 추가 (.ics)</button>}
       <button type="button" disabled={playing} onClick={() => printNote(note)}>🖨 인쇄 · PDF</button>
-      <small>{playing ? '스쿨 에이전트가 노트를 채우는 중…' : hasCalendar(note) ? (/\d/.test(note.timetable?.days[0] ?? '') ? '시간표가 날짜별 일정으로 캘린더 앱에 들어가요' : '시간표는 매주 반복 일정으로 캘린더 앱에 들어가요') : '문제는 바로 풀고 채점할 수 있어요'}</small>
+      <small>{playing ? '스쿨 에이전트가 노트를 채우는 중…' : hasCalendar(note) ? (note.days?.length || /\d/.test(note.timetable?.days[0] ?? '') ? '날짜별 일정으로 캘린더 앱에 들어가요' : '시간표는 매주 반복 일정으로 캘린더 앱에 들어가요') : '문제는 바로 풀고 채점할 수 있어요'}</small>
     </div>
     {cursor && playing && <span className="anb-cursor" data-writing={cursor.writing || undefined} style={{ left: cursor.x, top: cursor.y }} aria-hidden="true"><i /></span>}
   </div>;
