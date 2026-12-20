@@ -350,7 +350,7 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
         <UserMessage mission={mission} thumbs={thumbs} time="00:00" />
         <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('agent.assigned') || at('task.received')}>
           {mission.intent ? <>
-            <p className="v3-core-said">{work.length ? '좋아요! 팀을 꾸려서 함께 풀어 볼게요.' : '좋아요! 제가 바로 답해 드릴게요.'}</p>
+            <p className="v3-core-said">{work.length > 1 ? `알겠어요. 에이전트 ${work.length}명에게 나눠 맡길게요.` : work.length ? `알겠어요. ${SHORT[work[0].agent]} 에이전트에게 맡길게요.` : '알겠어요. 바로 답해 드릴게요.'}</p>
             {!!work.length && <div className="v3-handoffs">
               {work.map(step => <span key={step.agent} className="v3-handoff" style={{ '--agent': COLORS[step.agent] } as CSSProperties}><i />{byId(step.agent)?.name ?? step.title} 호출</span>)}
             </div>}
