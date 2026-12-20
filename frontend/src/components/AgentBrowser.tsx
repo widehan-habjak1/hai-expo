@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Browse } from '../lib/live';
 import './AgentBrowser.css';
+import { useReportPlaying } from '../lib/playing';
 
 /** 리서치 에이전트의 미니 브라우저 (HAI 화면 안).
  *  Replays what the agent really did, one tab per search: types its real query, shows the real results, clicks the
@@ -12,7 +13,7 @@ const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, m
 const shown = (url: string) => { try { const u = new URL(url); return u.host + (u.pathname === '/' ? '' : u.pathname); } catch { return url; } };
 const textWidth = (text: string) => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x1100 ? 13 : 7.2), 0);
 
-export default function AgentBrowser({ tabs, live, fresh = live, color }: { tabs: Browse[]; live: boolean; fresh?: boolean; color: string }) {
+export default function AgentBrowser({ tabs, live, fresh = live, color, onPlaying }: { tabs: Browse[]; live: boolean; fresh?: boolean; color: string; onPlaying?: (playing: boolean) => void }) {
   // A conversation reopened later starts on its last tab; a live one plays from the first.
   const [at, setAt] = useState(() => (fresh ? 0 : Math.max(0, tabs.length - 1)));
   const [phase, setPhase] = useState<Phase>(fresh ? 'typing' : 'done');
@@ -26,6 +27,7 @@ export default function AgentBrowser({ tabs, live, fresh = live, color }: { tabs
   latest.current = { tabs, live };
   const tab = tabs[at];
   const playing = phase !== 'done';
+  useReportPlaying(playing, onPlaying);
 
   useEffect(() => {
     if (phase === 'done' || !latest.current.tabs[at]) return;

@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { CodeFile, CodeProject } from '../lib/live';
 import { downloadFile, downloadProject, runProject } from '../lib/runner';
 import './AgentEditor.css';
+import { useReportPlaying } from '../lib/playing';
 
 /** 개발자 에이전트의 미니 에디터 (HAI 화면 안, VS Code 를 닮은 창).
  *  Types out the files the agent really wrote, as they arrive from the server; then the visitor can run the program in a
@@ -68,13 +69,14 @@ const Badge = ({ lang }: { lang: string }) => {
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 
-export default function AgentEditor({ project, live, fresh = live, color }: { project: CodeProject; live: boolean; fresh?: boolean; color: string }) {
+export default function AgentEditor({ project, live, fresh = live, color, onPlaying }: { project: CodeProject; live: boolean; fresh?: boolean; color: string; onPlaying?: (playing: boolean) => void }) {
   const files = project.files;
   const ready = (file?: CodeFile) => file?.content != null;
   // A conversation reopened later shows everything at once; a live one types each file as it arrives.
   const [at, setAt] = useState(0);
   const [typed, setTyped] = useState(() => (fresh ? 0 : Infinity));
   const [playing, setPlaying] = useState(fresh);
+  useReportPlaying(playing, onPlaying);
   const latest = useRef({ project, live });
   latest.current = { project, live };
   const frame = useRef<HTMLDivElement>(null);

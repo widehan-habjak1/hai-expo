@@ -41,6 +41,18 @@ export default function AgentLayer({ agents, busy, browsing = [] }: { agents: Ag
   const active = useMemo(() => agents.filter(agent => (SLOTS as readonly string[]).includes(agent.id)
     && (isLive(agent.state) || ((agent.state === 'completed' || agent.state === 'error') && (busy || linger)))), [agents, busy, linger]);
   const shown = usePresence(active);
+  // The cursor appears only once an agent has really started working (not while it is still reading its task),
+  // and then stays with it until the agent leaves, even if it pauses to think in between.
+  const [started, setStarted] = useState<string[]>([]);
+  const startedKey = agents.filter(agent => agent.state === 'working').map(agent => agent.id).join();
+  const activeKey = active.map(agent => agent.id).join();
+  useEffect(() => {
+    setStarted(previous => {
+      const next = [...previous.filter(id => activeKey.split(',').includes(id)), ...startedKey.split(',').filter(Boolean)];
+      const unique = [...new Set(next)];
+      return unique.join() === previous.join() ? previous : unique;
+    });
+  }, [startedKey, activeKey]);
 
   return <div className="v3-agents" aria-live="polite">
     {shown.map((agent, index) => {
@@ -54,7 +66,7 @@ export default function AgentLayer({ agents, busy, browsing = [] }: { agents: Ag
           <span className="v3-chip v3-chip-light"><i aria-hidden="true" /><span>{LABEL[agent.state]}{agent.detail ? ` · ${agent.detail}` : ''}</span></span>
           <span className="v3-progress" aria-hidden="true"><b style={{ width: `${progress[agent.state]}%` }} /></span>
         </article>
-        {agent.state !== 'error' && !browsing.includes(agent.id) && <span className="v3-cursor" data-pointer={agent.pointer === 'text' ? 'text' : undefined} aria-hidden="true">
+        {agent.state !== 'error' && (agent.state === 'working' || started.includes(agent.id)) && !browsing.includes(agent.id) && <span className="v3-cursor" data-pointer={agent.pointer === 'text' ? 'text' : undefined} aria-hidden="true">
           <span className="v3-cursor-move">
             <i className="v3-cursor-arrow" />
             <b>{agent.name}</b>

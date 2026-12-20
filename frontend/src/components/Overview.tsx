@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, FormEvent, ReactNode, RefObject } from 'react';
 import { COLORS, LABEL, SHORT, ask, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
 import type { Agent, EventRow, Mission, Output, Past, Step, Visual } from '../lib/live';
@@ -311,7 +311,12 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
   const done = steps.filter(step => step.state === 'completed').length;
   const percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
   const failed = steps.some(step => step.state === 'error');
-  const visual: Visual = mission.stopped ? 'error' : mission.answer ? 'completed' : failed && !busy ? 'error' : busy ? 'working' : 'completed';
+  // Each agent window reports while it still plays its work back; HAI's answer waits until they have all finished.
+  const [playing, setPlaying] = useState<Record<string, boolean>>({});
+  const report = useCallback((key: string, on: boolean) => setPlaying(current => (!!current[key] === on ? current : { ...current, [key]: on })), []);
+  const holding = Object.entries(playing).some(([key, on]) => on && key.startsWith(`${mission.started}:`));
+  const answer = mission.stopped || !holding ? mission.answer : undefined;
+  const visual: Visual = mission.stopped ? 'error' : answer ? 'completed' : failed && !busy ? 'error' : busy ? 'working' : 'completed';
   const ours = events.filter(event => event.at >= mission.started - 1);
   const at = (name: string, agent?: string) => {
     const hit = [...ours].reverse().find(event => event.name === name && (!agent || event.agent === agent));
@@ -320,7 +325,7 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
   const byId = (id: string) => agents.find(agent => agent.id === id);
 
   const browsing = steps.some(step => isLive(step.state) && (step.code || step.study || (!mission.desk && step.browse?.length)));
-  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}:${step.code ? 1 : 0}${step.study ? 1 : 0}`).join()}|${mission.answer?.length ?? 0}`;
+  const signature = `${steps.map(step => `${step.state}:${step.browse?.length ?? 0}:${step.code ? 1 : 0}${step.study ? 1 : 0}`).join()}|${answer?.length ?? 0}`;
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
@@ -352,12 +357,12 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
             {!!work.length && <p className="v3-said">{work.length > 1 ? `${work.map(step => SHORT[step.agent]).join(' · ')} 에이전트가 동시에 일하고,` : `${SHORT[work[0].agent]} 에이전트가 먼저 살펴보고,`}<br />코어가 결과를 검증해 하나로 묶어 드려요.</p>}
           </> : <><p className="v3-core-said">요청을 이해하는 중이에요</p><Typing color={COLORS.core} /></>}
         </Message>
-        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} busy={busy} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
-        {mission.answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
-          <AnswerCard text={mission.answer} prompt={mission.prompt} accent="#2f6bff" work={work}
+        {work.map(step => <AgentMessage key={step.agent} step={step} agent={byId(step.agent)} desk={!!mission.desk} busy={busy} report={report} turn={mission.started} time={at(step.state === 'completed' ? 'agent.completed' : 'agent.working', step.agent)} />)}
+        {answer ? <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time={at('turn.finished')}>
+          <AnswerCard text={answer} prompt={mission.prompt} accent="#2f6bff" work={work}
             route={mission.agents?.length ? `HAI 코어 → ${mission.agents.map(id => byId(id)?.name ?? id).join(' · ')}` : 'HAI 코어'} />
           {!!mission.results?.length && <Results results={mission.results} />}
-        </Message> : busy && steps[steps.length - 1]?.state === 'working' && <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time="">
+        </Message> : (holding && mission.answer || busy && steps[steps.length - 1]?.state === 'working') && <Message avatar={<span className="v3-logo v3-logo-lg"><img src={asset('hai-mark.png')} width="44" height="44" alt="" /></span>} time="">
           <p className="v3-said">{core?.detail || '결과를 검증하고 종합하는 중'}</p><Typing color={COLORS.core} />
         </Message>}
       </div>
@@ -412,8 +417,14 @@ function Typing({ color }: { color: string }) {
 
 const ICON: Record<Output['kind'], string> = { search: '🔎', url: '🌐', file: '📄', folder: '📁', doc: '📊' };
 
-function AgentMessage({ step, agent, time, desk, busy }: { step: Step; agent?: Agent; time: string; desk: boolean; busy: boolean }) {
+function AgentMessage({ step, agent, time, desk, busy, report, turn }: {
+  step: Step; agent?: Agent; time: string; desk: boolean; busy: boolean; report?: (key: string, on: boolean) => void; turn?: number;
+}) {
   const live = isLive(step.state);
+  const key = `${turn}:${step.agent}`;
+  const onBrowse = useCallback((on: boolean) => report?.(`${key}:browse`, on), [report, key]);
+  const onCode = useCallback((on: boolean) => report?.(`${key}:code`, on), [report, key]);
+  const onStudy = useCallback((on: boolean) => report?.(`${key}:study`, on), [report, key]);
   // Play the agent's window while this turn runs, even if its step finished in the same stream chunk that brought the window.
   const fresh = live || busy;
   return <Message time={time} avatar={<span className="v3-avatar-agent" style={{ '--agent': COLORS[step.agent] } as CSSProperties} aria-hidden="true" />}>
@@ -427,9 +438,9 @@ function AgentMessage({ step, agent, time, desk, busy }: { step: Step; agent?: A
           : output.href ? <a href={output.href} target="_blank" rel="noreferrer">{output.label}</a> : <span>{output.label}</span>}
       </li>)}
     </ul>}
-    {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} fresh={fresh} color={COLORS[step.agent]} />}
-    {step.code && <AgentEditor project={step.code} live={live} fresh={fresh} color={COLORS[step.agent]} />}
-    {step.study && <AgentNotebook note={step.study} live={live} fresh={fresh} color={COLORS[step.agent]} />}
+    {!!step.browse?.length && !desk && <AgentBrowser tabs={step.browse} live={live} fresh={fresh} color={COLORS[step.agent]} onPlaying={onBrowse} />}
+    {step.code && <AgentEditor project={step.code} live={live} fresh={fresh} color={COLORS[step.agent]} onPlaying={onCode} />}
+    {step.study && <AgentNotebook note={step.study} live={live} fresh={fresh} color={COLORS[step.agent]} onPlaying={onStudy} />}
     {live ? <><small className="v3-agent-detail">{agent?.detail || LABEL[step.state]}</small><Typing color={COLORS[step.agent]} /></>
       : <small className="v3-agent-detail" data-visual={step.state}>{step.state === 'completed' ? '✓ ' : ''}{agent?.detail && step.state === agent.state ? agent.detail : LABEL[step.state]}</small>}
   </Message>;

@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import type { StudyNote } from '../lib/live';
 import { daysLeft, downloadCalendar, grade, hasCalendar, printNote } from '../lib/study';
 import './AgentNotebook.css';
+import { useReportPlaying } from '../lib/playing';
 
 /** 스쿨 에이전트의 스터디 노트 (HAI 화면 안).
  *  Fills in the note the agent really wrote: the timetable cell by cell, then the strategy, workbooks and practice
@@ -14,13 +15,14 @@ const ORDER: Section[] = ['timetable', 'strategy', 'books', 'quiz'];
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
 const LEVEL_TONE: Record<string, string> = { 기본: '#1f9d6b', 중급: '#2f6bff', 심화: '#a24bdc' };
 
-export default function AgentNotebook({ note, live, fresh = live, color }: { note: StudyNote; live: boolean; fresh?: boolean; color: string }) {
+export default function AgentNotebook({ note, live, fresh = live, color, onPlaying }: { note: StudyNote; live: boolean; fresh?: boolean; color: string; onPlaying?: (playing: boolean) => void }) {
   const present = (current: StudyNote, live: boolean) => ORDER.filter(section =>
     section === 'timetable' ? !!current.timetable : section === 'quiz' ? (current.quiz === null ? live : current.quiz.length > 0) : current[section].length > 0);
   const sections = present(note, live);
   const [tab, setTab] = useState<Section>(() => sections[0] ?? 'strategy');
   const [shown, setShown] = useState<Partial<Record<Section, number>>>(() => (fresh ? {} : { timetable: Infinity, strategy: Infinity, books: Infinity, quiz: Infinity }));
   const [playing, setPlaying] = useState(fresh);
+  useReportPlaying(playing, onPlaying);
   const [cursor, setCursor] = useState<{ x: number; y: number; writing: boolean } | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [answers, setAnswers] = useState<Record<number, string>>({});
