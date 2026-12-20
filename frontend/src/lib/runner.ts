@@ -4,7 +4,6 @@ import type { CodeProject } from './live';
  *  The program runs in a new tab inside a sandboxed iframe (no allow-same-origin), so it cannot read HAI's storage or navigate HAI. */
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.28.2/full/';
 
-const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** JSON that is safe inside a <script> element. */
 const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -21,7 +20,23 @@ function webPage(project: CodeProject) {
     const js = file(path.replace(/^\.\//, ''));
     return js == null ? tag : `<script${before}${after}>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`;
   });
-  return html;
+  // localStorage / sessionStorage are blocked in the sandbox (opaque origin): give the program working stand-ins. localStorage is
+  // kept by the HAI tab around it (runProject), so "새로고침해도 남게" works without the program ever touching HAI's own storage.
+  const storage = `<script>(() => {
+  const make = (saved, keep) => { const store = new Map(Object.entries(saved || {}));
+    const save = () => { if (keep) parent.postMessage({ hai: 'storage', data: Object.fromEntries(store) }, '*'); };
+    return { getItem: key => store.has(String(key)) ? store.get(String(key)) : null, setItem: (key, value) => { store.set(String(key), String(value)); save(); },
+      removeItem: key => { store.delete(String(key)); save(); }, clear: () => { store.clear(); save(); }, key: index => [...store.keys()][index] ?? null,
+      get length() { return store.size; } }; };
+  try { Object.defineProperty(window, 'localStorage', { value: make(__HAI_STORE__, true), configurable: true });
+    Object.defineProperty(window, 'sessionStorage', { value: make({}, false), configurable: true }); } catch (error) { /* leave as is */ }
+  const report = message => parent.postMessage({ hai: 'error', message: String(message).slice(0, 300) }, '*');
+  addEventListener('error', event => report(event.message + (event.lineno ? \` (\${event.lineno}번째 줄)\` : '')));
+  addEventListener('unhandledrejection', event => report(event.reason && event.reason.message || event.reason));
+})();</script>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, tag => tag + storage);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, tag => tag + storage);
+  return storage + html;
 }
 
 /** A small terminal that runs main.py with Pyodide (Python compiled to WebAssembly). input() waits for the visitor to type
@@ -96,7 +111,9 @@ except (EOFError, KeyboardInterrupt):
 \`);
     write('\\n— 프로그램이 끝났어요 —\\n', 'sys');
   } catch (error) {
-    write('\\n' + String(error && error.message || error) + '\\n', 'err');
+    const text = String(error && error.message || error);
+    write('\\n' + text + '\\n', 'err');
+    parent.postMessage({ hai: 'error', message: text.trim().split('\\n').filter(Boolean).slice(-2).join(' / ').slice(0, 300) }, '*');
   }
   again.hidden = false;
 }
@@ -106,6 +123,13 @@ run();
 }
 
 /** The new tab: a plain HAI frame (no script of its own) around the sandboxed program. */
+/** Where a program's saved data lives in this browser: one key per program, apart from HAI's own session. */
+const storeKey = (project: CodeProject) => {
+  let hash = 5381;
+  for (const char of `${project.kind}:${project.title}:${project.entry}`) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  return `hai-run:${hash.toString(36)}`;
+};
+
 export function runProject(project: CodeProject) {
   const inner = project.kind === 'python' ? pythonPage(project) : webPage(project);
   const shell = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${escapeHtml(project.title)} · HAI</title>
@@ -117,10 +141,50 @@ export function runProject(project: CodeProject) {
   header i { width: 10px; height: 10px; border-radius: 50%; background: #a88bff; box-shadow: 0 0 0 4px #a88bff33; }
   header b { font-size: 15px; } header span { color: #5b6b8c; font-size: 13px; }
   header small { margin-left: auto; padding: 5px 12px; border-radius: 999px; background: #fff; border: 1px solid #d6e0f5; color: #5b6b8c; font-size: 12px; }
+  .fix { display: none; align-items: center; gap: 12px; margin: 0 16px 10px; padding: 10px 14px; border-radius: 14px; background: #fff4f4; border: 1px solid #f5c2c6; color: #8a1c24; }
+  .fix.on { display: flex; } .fix span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .fix button { flex: none; padding: 7px 14px; border: 0; border-radius: 999px; background: #2f6bff; color: #fff; font: 600 13px/1 inherit; cursor: pointer; }
+  .fix button:disabled { background: #9aa8c4; cursor: default; }
   iframe { flex: 1; margin: 0 16px 16px; border: 1px solid #fff; border-radius: 16px; background: #fff; box-shadow: 0 18px 44px -20px #1a40bf66; }
 </style></head><body>
 <header><i></i><b>${escapeHtml(project.title)}</b><span>HAI 개발자 에이전트가 만든 프로그램</span><small>🔒 안전한 샌드박스에서 실행 중</small></header>
-<iframe title="${escapeAttr(project.title)}" sandbox="allow-scripts allow-modals allow-forms" srcdoc="${escapeAttr(inner)}"></iframe>
+<div class="fix" role="alert"><span></span><button type="button">HAI 에게 고쳐 달라고 하기</button></div>
+<script>
+// The program runs in the sandboxed frame below. This page only keeps what the program saves (its stand-in localStorage)
+// under one key of its own, and hands it back when the tab is opened or reloaded.
+const KEY = ${scriptJson(storeKey(project))}, INNER = ${scriptJson(inner)};
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (error) { saved = {}; }
+const frame = document.createElement('iframe');
+frame.title = ${scriptJson(project.title)};
+frame.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms');
+frame.srcdoc = INNER.replace('__HAI_STORE__', () => JSON.stringify(saved).replace(/</g, '\\\\u003c'));
+// A crash inside the program: show it, and let the visitor send it back to the HAI tab that opened this one, to be fixed.
+const bar = document.querySelector('.fix'), note = bar.querySelector('span'), fix = bar.querySelector('button');
+let problem = '';
+fix.hidden = !window.opener;
+fix.onclick = () => {
+  if (!window.opener || !problem) return;
+  window.opener.postMessage({ hai: 'fix', title: frame.title, kind: ${scriptJson(project.kind)}, message: problem }, location.origin);
+  fix.disabled = true; fix.textContent = 'HAI 탭에서 고치는 중이에요';
+  try { window.opener.focus(); } catch (error) { /* the browser decides */ }
+};
+window.addEventListener('message', event => {
+  if (event.source === frame.contentWindow && event.data && event.data.hai === 'error' && !problem) {
+    problem = String(event.data.message || '알 수 없는 오류').slice(0, 300);
+    note.textContent = '⚠ 실행 중 오류가 났어요: ' + problem;
+    bar.classList.add('on');
+    return;
+  }
+  if (event.source !== frame.contentWindow || !event.data || event.data.hai !== 'storage') return;
+  const data = event.data.data;
+  if (!data || typeof data !== 'object' || Object.values(data).some(value => typeof value !== 'string')) return;
+  const text = JSON.stringify(data);
+  if (text.length < 2000000) try { localStorage.setItem(KEY, text); } catch (error) { /* full */ }
+});
+frame.addEventListener('load', () => { problem = ''; bar.classList.remove('on'); fix.disabled = false; fix.textContent = 'HAI 에게 고쳐 달라고 하기'; });
+document.body.appendChild(frame);
+</script>
 </body></html>`;
   const url = URL.createObjectURL(new Blob([shell], { type: 'text/html' }));
   window.open(url, '_blank');

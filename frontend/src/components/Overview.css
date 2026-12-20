@@ -177,7 +177,10 @@
 .v3-pop h2 span { font: 400 11px/normal 'Geist Mono', monospace; color: var(--v3-ink-faint); }
 .v3-pop p { margin: 0; font: 400 13px/1.5 var(--v3-font); color: var(--v3-ink-muted); }
 .v3-pop ul, .v3-pop ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-.v3-pop ul li { padding: 8px 10px; border-radius: 10px; background: var(--v3-mist); font: 400 13px/1.4 var(--v3-font); }
+.v3-pop ul li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--v3-mist); font: 400 13px/1.4 var(--v3-font); }
+.v3-pop ul li span { flex: 1; }
+.v3-pop .v3-forget { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--v3-ink-faint); font: 500 11px/1 var(--v3-font); cursor: pointer; }
+.v3-pop .v3-forget:hover { background: #fff; color: var(--v3-ink); }
 .v3-pop ol li { --agent: #65e6f2; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding: 6px 0 6px 10px; border-left: 2px solid var(--agent); }
 .v3-pop ol b { font: 400 11px/1.6 'Geist Mono', monospace; color: var(--v3-ink-faint); }
 .v3-pop ol span { font: 500 12px/1.6 'Geist Mono', monospace; }

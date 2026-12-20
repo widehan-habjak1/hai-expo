@@ -47,7 +47,7 @@ export type State = {
 type ServerAgent = Omit<Agent, 'runs' | 'ok' | 'avg_seconds'>;
 type ServerState = {
   busy: boolean; agents: ServerAgent[]; mission: Mission | null; events: EventRow[];
-  runs: { agent: string; ok: boolean; seconds: number }[]; memory_added: string[];
+  runs: { agent: string; ok: boolean; seconds: number }[]; memory_added: string[]; memory?: string[] | null;
   model?: string; ready?: boolean; access_required?: boolean;
 };
 type Saved = {
@@ -128,10 +128,10 @@ function absorb(next: ServerState) {
   server = { ...next, agents: next.agents };
   const known = new Set(saved.events.map(event => event.id));
   saved.events = [...[...next.events].reverse().filter(event => !known.has(event.id)), ...saved.events].slice(0, 40);
-  for (const fact of next.memory_added ?? []) {
-    if (!saved.memories.some(memory => memory.text === fact)) {
-      saved.memories = [{ id: `${Date.now()}-${saved.memories.length}`, text: fact, at: Date.now() / 1000 }, ...saved.memories].slice(0, 30);
-    }
+  // The server sends HAI's whole updated memory (facts added, changed, or forgotten) once the turn is done.
+  if (Array.isArray(next.memory) && next.memory.join('\n') !== saved.memories.map(memory => memory.text).join('\n')) {
+    const before = new Map(saved.memories.map(memory => [memory.text, memory]));
+    saved.memories = next.memory.slice(0, 20).map((text, index) => before.get(text) ?? { id: `${Date.now()}-${index}`, text, at: Date.now() / 1000 });
   }
   if (next.mission) saved.mission = next.mission;
   persist();
@@ -156,6 +156,23 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1) { void loadMeta(); timer = window.setInterval(() => { if (!busy) void loadMeta(); }, 4000); }
   return () => { listeners.delete(listener); if (!listeners.size) window.clearInterval(timer); };
+}
+
+// The run tab (runner.ts) asks HAI to fix a program that crashed: it becomes the next request of this conversation.
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (event.origin !== location.origin || !data || data.hai !== 'fix' || busy) return;
+    const title = String(data.title || '프로그램').slice(0, 60), message = String(data.message || '').slice(0, 300);
+    void ask(`방금 만든 "${title}" ${data.kind === 'python' ? '파이썬 ' : ''}프로그램을 실행했더니 오류가 났어: ${message}\n이 오류를 고친 전체 코드로 다시 만들어 줘`);
+  });
+}
+
+/** The visitor removes one thing HAI remembers about them. */
+export function forget(id: string) {
+  saved.memories = saved.memories.filter(memory => memory.id !== id);
+  persist();
+  publish();
 }
 
 export function useLive() {
@@ -295,6 +312,9 @@ export async function reset() {
   saved = empty();
   viewing = null;
   persist();
+  try {  // what the visitor's programs saved (runner.ts) goes too
+    Object.keys(localStorage).filter(key => key.startsWith('hai-run:')).forEach(key => localStorage.removeItem(key));
+  } catch { /* storage unavailable */ }
   server = server && { ...server, mission: null, events: [], agents: server.agents.map(agent => ({ ...agent, state: 'idle', detail: '', task: '' })) };
   await fetch('/api/reset', { method: 'POST' }).catch(() => undefined);
   publish();

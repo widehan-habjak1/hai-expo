@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, FormEvent, ReactNode, RefObject } from 'react';
-import { COLORS, LABEL, SHORT, ask, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
+import { COLORS, LABEL, SHORT, ask, forget, isLive, openPast, openResult, reset, stop, useLive } from '../lib/live';
 import type { Agent, EventRow, Mission, Output, Past, Step, Visual } from '../lib/live';
 import { ACCEPT, MAX_FILES, addFiles } from '../lib/attach';
 import type { Attachment } from '../lib/attach';
@@ -379,7 +379,8 @@ function Chat({ mission, thread, thumbs, agents, events, busy, draft, setDraft, 
         </button>)}
       {panel && <div className="v3-pop" data-panel={panel}>
         {panel === 'memory' && <><h2>대화 메모리 <span>{memories.length}개</span></h2>
-          {memories.length ? <ul>{memories.slice(0, 6).map(memory => <li key={memory.id}>{memory.text}</li>)}</ul>
+          {memories.length ? <ul>{memories.slice(0, 12).map(memory => <li key={memory.id}><span>{memory.text}</span>
+            <button type="button" className="v3-forget" aria-label={`${memory.text} 잊기`} title="잊기" onClick={() => forget(memory.id)}>✕</button></li>)}</ul>
             : <p>대화하면서 알게 된 사실(이름, 학교, 관심사 등)이 여기에 기억돼요.</p>}</>}
         {panel === 'events' && <><h2>이벤트 <span>LIVE</span></h2>
           {ours.length ? <ol>{ours.slice(0, 8).map(event => <li key={event.id} style={{ '--agent': COLORS[event.agent] ?? COLORS.core } as CSSProperties}>
